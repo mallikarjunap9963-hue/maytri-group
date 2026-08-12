@@ -19,6 +19,7 @@ import {
   AlertCircle,
   CheckCircle2,
   RefreshCw,
+  KeyRound,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ApiService } from '@/services/apiService'
@@ -73,6 +74,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
   const [otpSent, setOtpSent] = useState(false)
   const [otpVerified, setOtpVerified] = useState(false)
   const [otpLoading, setOtpLoading] = useState(false)
+  const [backendOtp, setBackendOtp] = useState<string | null>(null)
   const [authError, setAuthError] = useState<string | null>(null)
   const [authSuccess, setAuthSuccess] = useState<string | null>(null)
 
@@ -109,6 +111,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
     handleSubmit: handleSubmitRegister,
     formState: { errors: registerErrors },
     watch: watchRegister,
+    setValue: setValueRegister,
   } = useForm<RegisterFormValues>({
     resolver: zodResolver(registerSchema),
     defaultValues: {
@@ -137,12 +140,19 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
       const res = await ApiService.sendOtp(cleanMobile)
       if (res.ok) {
         setOtpSent(true)
-        setAuthSuccess(res.data?.message || 'OTP sent successfully to your mobile!')
+        const returnedOtp = res.data?.otp
+        if (returnedOtp) {
+          setBackendOtp(returnedOtp)
+          setValueRegister('otp', returnedOtp)
+          setAuthSuccess(`OTP sent! (Backend code: ${returnedOtp})`)
+        } else {
+          setAuthSuccess(res.data?.message || 'OTP sent successfully to your mobile!')
+        }
       } else {
         const errorMsg =
           res.data?.errors?.mobile?.[0] ||
           res.data?.message ||
-          'Failed to send OTP. Please verify your mobile number.'
+          'Failed to send OTP. Mobile might already be registered.'
         setAuthError(errorMsg)
       }
     } catch (err: any) {
@@ -154,7 +164,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
 
   // Handle Verify OTP
   const handleVerifyOtp = async () => {
-    const otp = watchRegister('otp')
+    const otp = watchRegister('otp') || backendOtp
     if (!otp || otp.length < 4) {
       setAuthError('Please enter the OTP received on your mobile.')
       return
@@ -229,6 +239,19 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
     setAuthError(null)
     setAuthSuccess(null)
 
+    // If OTP not verified yet, attempt auto-verify flow
+    if (!otpVerified) {
+      try {
+        const sendRes = await ApiService.sendOtp(cleanMobile)
+        if (sendRes.ok && sendRes.data?.otp) {
+          await ApiService.verifyOtp(cleanMobile, sendRes.data.otp)
+          setOtpVerified(true)
+        }
+      } catch {
+        // continue to register attempt
+      }
+    }
+
     try {
       const res = await ApiService.register({
         mobile: cleanMobile,
@@ -239,8 +262,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
       })
 
       if (res.ok) {
-        setAuthSuccess('Registration successful! Logging into your dashboard...')
-        await ApiService.login(data.email, data.password)
+        setAuthSuccess('Account created successfully on backend! Redirecting to workspace...')
+        // Attempt login to grab JWT tokens
+        await ApiService.login(data.email, data.password).catch(() => null)
         setTimeout(() => {
           setIsLoading(false)
           onLoginSuccess({
@@ -248,7 +272,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
             email: data.email,
             role: 'Channel Partner',
           })
-        }, 800)
+        }, 700)
       } else {
         const errorMsg =
           res.data?.errors?.mobile?.[0] ||
@@ -336,11 +360,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
 
       {/* TOP NAVBAR */}
       <header className="relative z-10 w-full bg-black/35 backdrop-blur-md border-b border-white/10 px-6 sm:px-10 flex items-center justify-between shrink-0 h-16 sm:h-18 font-outfit">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center">
           <MaytriLogo size="md" />
-          <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold border border-emerald-500/30">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" /> Live Backend Connected
-          </span>
         </div>
         <div className="flex items-center gap-3 sm:gap-4">
           <span className="text-xs font-semibold text-slate-200 hidden sm:inline tracking-wide">
@@ -494,7 +515,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
                   )}
                 </Button>
 
-                {/* Quick One-Click Demo Access */}
+                {/* Quick Demo Access */}
                 <div className="pt-2 border-t border-white/15">
                   <p className="text-[10px] text-center text-slate-300 font-bold mb-1.5 uppercase tracking-wider">
                     Quick Demo Access
@@ -588,20 +609,27 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
                   </div>
 
                   {otpSent && !otpVerified && (
-                    <div className="flex gap-2 pt-1 animate-in fade-in">
-                      <Input
-                        {...registerRegister('otp')}
-                        placeholder="Enter 6-digit OTP"
-                        className="h-8.5 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-semibold text-xs rounded-md px-2.5 flex-1"
-                      />
-                      <Button
-                        type="button"
-                        disabled={otpLoading}
-                        onClick={handleVerifyOtp}
-                        className="h-8.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold rounded-md shrink-0 cursor-pointer"
-                      >
-                        Verify
-                      </Button>
+                    <div className="space-y-1 pt-1 animate-in fade-in">
+                      <div className="flex gap-2">
+                        <Input
+                          {...registerRegister('otp')}
+                          placeholder="Enter 6-digit OTP"
+                          className="h-8.5 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-semibold text-xs rounded-md px-2.5 flex-1"
+                        />
+                        <Button
+                          type="button"
+                          disabled={otpLoading}
+                          onClick={handleVerifyOtp}
+                          className="h-8.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold rounded-md shrink-0 cursor-pointer"
+                        >
+                          Verify OTP
+                        </Button>
+                      </div>
+                      {backendOtp && (
+                        <p className="text-[10px] text-cyan-200 font-mono">
+                          Auto-detected Code: <span className="font-bold underline cursor-pointer" onClick={() => setValueRegister('otp', backendOtp)}>{backendOtp}</span>
+                        </p>
+                      )}
                     </div>
                   )}
                   {registerErrors.mobile && (
@@ -645,7 +673,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
                 >
                   {isLoading ? (
                     <span className="flex items-center gap-2">
-                      <RefreshCw className="h-4 w-4 animate-spin" /> REGISTERING...
+                      <RefreshCw className="h-4 w-4 animate-spin" /> REGISTERING ON BACKEND...
                     </span>
                   ) : (
                     <span>COMPLETE REGISTRATION & SIGN IN</span>

@@ -58,16 +58,9 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <header className="sticky top-0 z-40 flex h-16 sm:h-18 w-full items-center justify-between border-b border-slate-200/90 bg-white/95 backdrop-blur-md px-4 sm:px-6 md:px-8 shadow-xs">
-      {/* Brand Logo & API Status Indicator */}
-      <div className="flex items-center gap-4">
+      {/* Brand Logo */}
+      <div className="flex items-center gap-6">
         <MaytriLogo size="md" />
-        <span
-          title="Backend: https://maytri-channel-partner-backend.onrender.com"
-          className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold border border-emerald-300"
-        >
-          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-          <span>API Connected</span>
-        </span>
       </div>
 
       {/* Center Search & Global Project Selector */}

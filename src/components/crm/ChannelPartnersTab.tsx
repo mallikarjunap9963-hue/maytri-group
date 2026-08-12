@@ -246,14 +246,11 @@ export const ChannelPartnersTab: React.FC = () => {
     <div className="space-y-5 text-slate-900 font-semibold font-sans">
       {/* Top Action Bar Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pt-1">
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           <Users className="h-5 w-5 text-[#0092b3]" />
           <h1 className="text-xl font-extrabold text-slate-900 tracking-tight">
             Channel Partners
           </h1>
-          <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-50 text-[#0092b3] text-[10px] font-bold border border-[#0092b3]/20">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#0092b3] animate-ping" /> Live API Synced
-          </span>
         </div>
 
         {/* Toolbar Buttons */}
