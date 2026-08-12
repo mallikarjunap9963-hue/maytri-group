@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -9,9 +9,10 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import type { Lead } from '@/data/crmData'
+import type { Lead, Project } from '@/data/crmData'
 import { PROJECTS } from '@/data/crmData'
-import { User } from 'lucide-react'
+import { User, Sparkles, RefreshCw } from 'lucide-react'
+import { ApiService } from '@/services/apiService'
 
 interface AddLeadModalProps {
   isOpen: boolean
@@ -27,42 +28,64 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [email, setEmail] = useState('')
-  const [project, setProject] = useState(PROJECTS[0].name)
+  const [city, setCity] = useState('Hyderabad')
+  const [projectList, setProjectList] = useState<Project[]>(PROJECTS)
+  const [selectedProjectId, setSelectedProjectId] = useState<number>(1)
   const [unitType, setUnitType] = useState('3 BHK')
   const [budget, setBudget] = useState('₹ 1.2 - 1.5 Cr')
   const [source, setSource] = useState<Lead['source']>('Website Direct')
   const [notes, setNotes] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const handleSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    async function loadProjects() {
+      const projs = await ApiService.getProjects()
+      if (projs && projs.length > 0) {
+        setProjectList(projs)
+      }
+    }
+    if (isOpen) {
+      loadProjects()
+    }
+  }, [isOpen])
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!name || !phone) {
       alert('Please fill in Customer Name and Phone Number')
       return
     }
 
-    const newLead: Lead = {
-      id: `LD-${Math.floor(1000 + Math.random() * 9000)}`,
-      name,
-      phone,
-      email: email || `${name.toLowerCase().replace(/\s+/g, '.')}@gmail.com`,
-      project,
-      unitType,
-      budget,
-      stage: 'New Inquiry',
-      source,
-      assignedTo: 'Vikram Reddy',
-      notes: notes || 'Enquired via CRM fast-entry form.',
-      createdDate: new Date().toISOString().split('T')[0],
-      lastActivity: 'New inquiry added via CRM console',
-    }
+    setIsSubmitting(true)
+    const selectedProj = projectList.find((p) => Number(p.id.replace(/\D/g, '')) === selectedProjectId) || projectList[0]
 
-    onAddLead(newLead)
-    onClose()
-    // Reset
-    setName('')
-    setPhone('')
-    setEmail('')
-    setNotes('')
+    try {
+      const created = await ApiService.createLead({
+        name,
+        phone,
+        email: email || `${name.toLowerCase().replace(/\s+/g, '.')}@gmail.com`,
+        project: selectedProj.name,
+        unitType,
+        budget,
+        stage: 'New Inquiry',
+        source,
+        assignedTo: 'Vikram Reddy',
+        notes: notes || 'Enquired via CRM fast-entry form.',
+        project_id: selectedProjectId,
+      })
+
+      onAddLead(created)
+      onClose()
+      // Reset
+      setName('')
+      setPhone('')
+      setEmail('')
+      setNotes('')
+    } catch {
+      onClose()
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -70,13 +93,13 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({
       <DialogContent className="sm:max-w-md border-white/60 bg-white/95 backdrop-blur-xl text-slate-900 shadow-2xl rounded-2xl">
         <DialogHeader>
           <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-[#2a94b5]/10 text-[#2a94b5] font-semibold">
+            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-[#0092b3]/10 text-[#0092b3] font-semibold">
               <User className="h-4 w-4" />
             </div>
             <div>
-              <DialogTitle className="text-base font-semibold text-slate-900">Add Prospective Buyer Lead</DialogTitle>
+              <DialogTitle className="text-base font-bold text-slate-900">Add Prospective Buyer Lead</DialogTitle>
               <DialogDescription className="text-xs text-slate-600 font-normal">
-                Enter customer details for Maytri property enquiry
+                Submits directly to live backend Lead Pipeline API
               </DialogDescription>
             </div>
           </div>
@@ -122,15 +145,15 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({
           <div className="grid grid-cols-2 gap-2.5">
             <div>
               <label className="font-semibold text-slate-800 block mb-1">
-                Project Interest
+                Project Interest *
               </label>
               <select
-                value={project}
-                onChange={(e) => setProject(e.target.value)}
+                value={selectedProjectId}
+                onChange={(e) => setSelectedProjectId(Number(e.target.value))}
                 className="w-full h-9 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-900"
               >
-                {PROJECTS.map((p) => (
-                  <option key={p.id} value={p.name}>
+                {projectList.map((p, idx) => (
+                  <option key={p.id} value={idx + 1}>
                     {p.name}
                   </option>
                 ))}
@@ -197,7 +220,7 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({
               placeholder="e.g. Looking for East facing high floor flat..."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="w-full rounded-md border border-slate-300 bg-white p-2.5 text-xs font-medium text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-[#2a94b5]"
+              className="w-full rounded-md border border-slate-300 bg-white p-2.5 text-xs font-medium text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-[#0092b3]"
             />
           </div>
 
@@ -205,8 +228,18 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({
             <Button type="button" variant="outline" onClick={onClose} className="h-8 text-xs font-medium border-slate-200 text-slate-700">
               Cancel
             </Button>
-            <Button type="submit" variant="default" className="h-8 text-xs font-semibold bg-[#2a94b5] hover:bg-[#237d99] text-white">
-              Save Lead & Assign Rep
+            <Button
+              type="submit"
+              disabled={isSubmitting}
+              className="h-8 text-xs font-semibold bg-[#0092b3] hover:bg-[#007d99] text-white gap-1.5"
+            >
+              {isSubmitting ? (
+                <>
+                  <RefreshCw className="h-3.5 w-3.5 animate-spin" /> Saving...
+                </>
+              ) : (
+                'Save Lead to API'
+              )}
             </Button>
           </DialogFooter>
         </form>

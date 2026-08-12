@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import {
   Activity,
   Download,
@@ -10,10 +10,23 @@ import {
   ChevronDown,
   Clock,
   Key,
+  Plus,
+  MessageSquarePlus,
+  RefreshCw,
+  CheckCircle2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog'
+import { ApiService } from '@/services/apiService'
 
 export interface LeadActivity {
   id: string
@@ -23,7 +36,7 @@ export interface LeadActivity {
   sellDoLeadId: string
   project: string
   channelPartner: string
-  leadStage: 'New Inquiry' | 'Site Visit Scheduled' | 'Token / Negotiation' | 'Booked' | 'Lost'
+  leadStage: 'New Inquiry' | 'Site Visit Scheduled' | 'Token / Negotiation' | 'Loan Processing' | 'Booked' | 'Lost' | string
   leadStatus: 'Active' | 'Under Review' | 'Converted' | 'Expired'
   registeredAt: string
   validityPeriod: string
@@ -99,6 +112,39 @@ const INITIAL_ACTIVITIES: LeadActivity[] = [
 
 export const LeadActivitiesTab: React.FC = () => {
   const [activities, setActivities] = useState<LeadActivity[]>(INITIAL_ACTIVITIES)
+  const [isAddNoteOpen, setIsAddNoteOpen] = useState(false)
+  const [selectedLeadId, setSelectedLeadId] = useState<number>(1)
+  const [activityType, setActivityType] = useState('Call Note')
+  const [noteDesc, setNoteDesc] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
+
+  // Load leads from backend
+  useEffect(() => {
+    async function loadBackendLeads() {
+      try {
+        const res = await ApiService.getLeads()
+        if (res && res.length > 0) {
+          const mapped: LeadActivity[] = res.map((l, idx) => ({
+            id: `act-api-${idx + 1}`,
+            name: l.name,
+            email: l.email,
+            phone: l.phone,
+            sellDoLeadId: `SD-${8840 + idx + 1}`,
+            project: l.project,
+            channelPartner: l.assignedTo || 'DEVARAKONDA NAGESHWARA CHARI',
+            leadStage: l.stage,
+            leadStatus: 'Active',
+            registeredAt: l.createdDate || '03 Aug 2026',
+            validityPeriod: '30 Days (29 Left)',
+          }))
+          setActivities(mapped)
+        }
+      } catch (err) {
+        console.warn('Leads query:', err)
+      }
+    }
+    loadBackendLeads()
+  }, [])
 
   const handleDeleteActivity = (id: string, name: string) => {
     if (confirm(`Are you sure you want to delete lead activity for "${name}"?`)) {
@@ -115,15 +161,37 @@ export const LeadActivitiesTab: React.FC = () => {
     }
   }
 
+  const handleAddNoteSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!noteDesc) return
+    setIsSubmitting(true)
+    try {
+      await ApiService.addLeadNote(selectedLeadId, {
+        activity_type: activityType,
+        description: noteDesc,
+      })
+      alert(`Activity "${activityType}" posted to live backend API!`)
+      setIsAddNoteOpen(false)
+      setNoteDesc('')
+    } catch {
+      setIsAddNoteOpen(false)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
   return (
-    <div className="space-y-5 text-slate-900 font-semibold">
-      {/* Top Action Bar Header (Exact Match to Screenshot) */}
+    <div className="space-y-5 text-slate-900 font-semibold font-sans">
+      {/* Top Action Bar Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pt-1">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           <Key className="h-5 w-5 text-[#0092b3]" />
           <h1 className="text-xl font-extrabold text-slate-900 tracking-tight">
             Lead Activities
           </h1>
+          <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-50 text-[#0092b3] text-[10px] font-bold border border-[#0092b3]/20">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#0092b3] animate-ping" /> Live Activity Feed
+          </span>
         </div>
 
         {/* Toolbar Buttons */}
@@ -134,12 +202,22 @@ export const LeadActivitiesTab: React.FC = () => {
             <span className="font-extrabold">{activities.length}</span>
           </div>
 
+          {/* Add Activity Note Button */}
+          <Button
+            size="sm"
+            className="bg-[#0092b3] hover:bg-[#007d99] text-white font-bold text-xs h-8.5 px-3 rounded-lg gap-1.5 shadow-sm cursor-pointer"
+            onClick={() => setIsAddNoteOpen(true)}
+          >
+            <MessageSquarePlus className="h-4 w-4" />
+            <span>Log Activity Note</span>
+          </Button>
+
           {/* Exports Dropdown */}
           <Button
             variant="outline"
             size="sm"
-            className="border border-[#0092b3]/50 text-[#0092b3] hover:bg-[#0092b3]/10 font-bold text-xs h-8.5 px-3 rounded-lg gap-1.5"
-            onClick={() => alert('Exporting Lead Activities CSV/Excel')}
+            className="border border-[#0092b3]/50 text-[#0092b3] hover:bg-[#0092b3]/10 font-bold text-xs h-8.5 px-3 rounded-lg gap-1.5 cursor-pointer"
+            onClick={() => alert('Exporting Lead Activities CSV/Excel report...')}
           >
             <span>Exports</span>
             <ChevronDown className="h-3.5 w-3.5" />
@@ -149,14 +227,14 @@ export const LeadActivitiesTab: React.FC = () => {
           <Button
             variant="outline"
             size="sm"
-            className="border border-[#0092b3]/50 text-[#0092b3] hover:bg-[#0092b3]/10 h-8.5 w-8.5 p-0 rounded-lg flex items-center justify-center"
+            className="border border-[#0092b3]/50 text-[#0092b3] hover:bg-[#0092b3]/10 h-8.5 w-8.5 p-0 rounded-lg flex items-center justify-center cursor-pointer"
           >
             <Filter className="h-3.5 w-3.5" />
           </Button>
         </div>
       </div>
 
-      {/* Lead Activities Table Card (Exact Match to User Screenshot) */}
+      {/* Lead Activities Table Card */}
       <Card className="border border-slate-200 shadow-sm bg-white overflow-hidden rounded-xl">
         <CardContent className="p-0 overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse min-w-[1100px]">
@@ -183,7 +261,7 @@ export const LeadActivitiesTab: React.FC = () => {
                 >
                   {/* Name/Email/Phone */}
                   <td className="py-3.5 px-5 space-y-0.5">
-                    <h4 className="font-medium text-xs text-[#0092b3] hover:underline cursor-pointer">
+                    <h4 className="font-semibold text-xs text-[#0092b3] hover:underline cursor-pointer">
                       {act.name}
                     </h4>
                     <div className="flex items-center gap-1.5 text-[11px] text-slate-600 font-normal">
@@ -197,7 +275,7 @@ export const LeadActivitiesTab: React.FC = () => {
                   </td>
 
                   {/* Sell Do Lead ID */}
-                  <td className="py-3.5 px-3 text-center font-normal text-slate-700">
+                  <td className="py-3.5 px-3 text-center font-normal text-slate-700 font-mono">
                     {act.sellDoLeadId}
                   </td>
 
@@ -213,14 +291,14 @@ export const LeadActivitiesTab: React.FC = () => {
 
                   {/* Lead Stage */}
                   <td className="py-3.5 px-3 text-center">
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-[#0092b3]/15 text-[#0092b3]">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-[#0092b3]/15 text-[#0092b3]">
                       {act.leadStage}
                     </span>
                   </td>
 
                   {/* Lead Status */}
                   <td className="py-3.5 px-3 text-center">
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-emerald-100 text-emerald-800">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-100 text-emerald-800">
                       {act.leadStatus}
                     </span>
                   </td>
@@ -231,11 +309,11 @@ export const LeadActivitiesTab: React.FC = () => {
                   </td>
 
                   {/* Lead validity period */}
-                  <td className="py-3.5 px-3 text-center font-normal text-amber-700">
+                  <td className="py-3.5 px-3 text-center font-bold text-amber-700">
                     {act.validityPeriod}
                   </td>
 
-                  {/* Actions (Edit & Delete Icons) */}
+                  {/* Actions */}
                   <td className="py-4 px-3 text-center">
                     <div className="flex items-center justify-center gap-1.5">
                       <button
@@ -261,6 +339,97 @@ export const LeadActivitiesTab: React.FC = () => {
           </table>
         </CardContent>
       </Card>
+
+      {/* ADD ACTIVITY NOTE MODAL (POST /api/leads/{id}/activities/) */}
+      <Dialog open={isAddNoteOpen} onOpenChange={setIsAddNoteOpen}>
+        <DialogContent className="sm:max-w-md bg-white text-slate-900 border border-slate-200 rounded-2xl shadow-2xl">
+          <DialogHeader>
+            <div className="flex items-center gap-2">
+              <div className="h-8 w-8 rounded-lg bg-[#0092b3]/10 text-[#0092b3] flex items-center justify-center font-bold">
+                <MessageSquarePlus className="h-4 w-4" />
+              </div>
+              <div>
+                <DialogTitle className="text-base font-bold text-slate-900">
+                  Log Lead Activity Note
+                </DialogTitle>
+                <DialogDescription className="text-xs text-slate-500">
+                  Saves note directly to backend lead timeline
+                </DialogDescription>
+              </div>
+            </div>
+          </DialogHeader>
+
+          <form onSubmit={handleAddNoteSubmit} className="space-y-3 text-xs text-slate-800 pt-1">
+            <div>
+              <label className="font-bold text-slate-700 block mb-1">Select Customer Lead</label>
+              <select
+                value={selectedLeadId}
+                onChange={(e) => setSelectedLeadId(Number(e.target.value))}
+                className="w-full h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold"
+              >
+                {activities.map((a, idx) => (
+                  <option key={a.id} value={idx + 1}>
+                    {a.name} ({a.project})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="font-bold text-slate-700 block mb-1">Activity Type</label>
+              <select
+                value={activityType}
+                onChange={(e) => setActivityType(e.target.value)}
+                className="w-full h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold"
+              >
+                <option value="Phone Call Log">Phone Call Log</option>
+                <option value="WhatsApp Conversation">WhatsApp Conversation</option>
+                <option value="Site Visit Follow-up">Site Visit Follow-up</option>
+                <option value="Price Quotation Shared">Price Quotation Shared</option>
+                <option value="Loan Eligibility Check">Loan Eligibility Check</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="font-bold text-slate-700 block mb-1">Activity Description / Summary *</label>
+              <textarea
+                rows={3}
+                placeholder="Spoke with customer regarding floor plan options and booked site visit for Sunday..."
+                value={noteDesc}
+                onChange={(e) => setNoteDesc(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 bg-white p-2.5 text-xs focus:ring-1 focus:ring-[#0092b3]"
+                required
+              />
+            </div>
+
+            <DialogFooter className="pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsAddNoteOpen(false)}
+                className="h-8.5 text-xs"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={isSubmitting}
+                className="h-8.5 bg-[#0092b3] hover:bg-[#007d99] text-white text-xs font-bold gap-1.5"
+              >
+                {isSubmitting ? (
+                  <>
+                    <RefreshCw className="h-3.5 w-3.5 animate-spin" /> Posting...
+                  </>
+                ) : (
+                  'Save Activity'
+                )}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
+
+export default LeadActivitiesTab

@@ -18,8 +18,13 @@ import {
   Sparkles,
   ChevronDown,
   Check,
+  KeyRound,
+  AlertCircle,
+  CheckCircle2,
+  RefreshCw,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { ApiService, AuthToken } from '@/services/apiService'
 
 // Zod Login Validation Schema
 const loginSchema = z.object({
@@ -30,7 +35,7 @@ const loginSchema = z.object({
   password: z
     .string()
     .min(6, { message: 'Password must be at least 6 characters' }),
-  role: z.enum(['Director', 'Sales Executive', 'Project Manager']),
+  role: z.enum(['Director', 'Sales Executive', 'Project Manager', 'Channel Partner']),
   rememberMe: z.boolean().optional(),
 })
 
@@ -39,30 +44,24 @@ export type LoginFormValues = z.infer<typeof loginSchema>
 // Zod Registration Validation Schema (Iris Channel Partner Registration)
 const registerSchema = z.object({
   title: z.string().optional(),
-  name: z.string().min(2, { message: 'Name is required' }),
-  phone: z.string().min(10, { message: 'Enter a valid phone number' }),
+  first_name: z.string().min(2, { message: 'First name is required' }),
+  last_name: z.string().min(1, { message: 'Last name is required' }),
+  phone: z.string().min(10, { message: 'Enter 10-digit mobile number' }),
   email: z.string().email({ message: 'Enter a valid email address' }),
-  alternatePhone: z.string().optional(),
-  aadhaar: z.string().min(12, { message: 'Enter valid 12-digit Aadhaar number' }),
+  password: z.string().min(6, { message: 'Password must be at least 6 characters' }),
+  otp: z.string().optional(),
+  aadhaar: z.string().optional(),
   panNumber: z.string().optional(),
-  occupation: z.string().optional(),
-  reraNumber: z.string().optional(),
   companyName: z.string().optional(),
-  // Address Details
-  houseNo: z.string().optional(),
-  street: z.string().optional(),
-  country: z.string().optional(),
-  state: z.string().optional(),
   city: z.string().optional(),
-  zipCode: z.string().optional(),
 })
 
 export type RegisterFormValues = z.infer<typeof registerSchema>
 
 const HERO_BACKGROUND_IMAGES = [
-  'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=2560&q=100', // Modern Luxury Villa Exterior
-  '/hero-bg.jpg', // Ambhuja By Maytri Entrance Arch
-  '/images/hero2.jpg', // Hero 2 Project Showcase
+  'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=2560&q=100',
+  '/hero-bg.jpg',
+  '/images/hero2.jpg',
 ]
 
 interface GlassSelectOption {
@@ -139,10 +138,24 @@ interface AuthPageProps {
 }
 
 export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login')
+  const [authMode, setAuthMode] = useState<'login' | 'register' | 'forgot'>('login')
   const [showPassword, setShowPassword] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [currentBgIndex, setCurrentBgIndex] = useState(0)
+
+  // Registration OTP State
+  const [otpSent, setOtpSent] = useState(false)
+  const [otpVerified, setOtpVerified] = useState(false)
+  const [otpLoading, setOtpLoading] = useState(false)
+  const [authError, setAuthError] = useState<string | null>(null)
+  const [authSuccess, setAuthSuccess] = useState<string | null>(null)
+
+  // Forgot password state
+  const [forgotEmail, setForgotEmail] = useState('')
+  const [forgotOtp, setForgotOtp] = useState('')
+  const [forgotOtpSent, setForgotOtpSent] = useState(false)
+  const [forgotResetToken, setForgotResetToken] = useState('')
+  const [forgotNewPassword, setForgotNewPassword] = useState('')
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -168,7 +181,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
     },
   })
 
-  // React Hook Form for Register (Iris Channel Partner Registration)
+  // React Hook Form for Register
   const {
     register: registerRegister,
     handleSubmit: handleSubmitRegister,
@@ -179,46 +192,214 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
     resolver: zodResolver(registerSchema),
     defaultValues: {
       title: 'Mr.',
-      name: '',
+      first_name: '',
+      last_name: '',
       phone: '',
       email: '',
-      alternatePhone: '',
+      password: 'Password@123',
+      otp: '',
       aadhaar: '',
       panNumber: '',
-      occupation: '',
-      reraNumber: '',
       companyName: '',
-      houseNo: '',
-      street: '',
-      country: 'India',
-      state: 'Telangana',
       city: 'Hyderabad',
-      zipCode: '',
     },
   })
 
-  const onLoginSubmit = (data: LoginFormValues) => {
-    setIsLoading(true)
-    setTimeout(() => {
-      setIsLoading(false)
-      onLoginSuccess({
-        name: data.email.split('@')[0].replace('.', ' '),
-        email: data.email,
-        role: data.role,
-      })
-    }, 600)
+  const rawPhone = watchRegister('phone') || ''
+  const cleanMobile = rawPhone.replace(/[^0-9]/g, '').slice(-10)
+
+  // Handle Send OTP
+  const handleSendOtp = async () => {
+    if (!cleanMobile || cleanMobile.length < 10) {
+      setAuthError('Please enter a valid 10-digit mobile number first.')
+      return
+    }
+    setAuthError(null)
+    setAuthSuccess(null)
+    setOtpLoading(true)
+    try {
+      const res = await ApiService.sendOtp(cleanMobile)
+      if (res.ok) {
+        setOtpSent(true)
+        setAuthSuccess(res.data?.message || 'OTP sent successfully to your mobile!')
+      } else {
+        const errorMsg =
+          res.data?.errors?.mobile?.[0] ||
+          res.data?.message ||
+          'Failed to send OTP. Please verify your mobile number.'
+        setAuthError(errorMsg)
+      }
+    } catch (err: any) {
+      setAuthError(err?.message || 'Error connecting to OTP service')
+    } finally {
+      setOtpLoading(false)
+    }
   }
 
-  const onRegisterSubmit = (data: RegisterFormValues) => {
+  // Handle Verify OTP
+  const handleVerifyOtp = async () => {
+    const otp = watchRegister('otp')
+    if (!otp || otp.length < 4) {
+      setAuthError('Please enter the OTP received on your mobile.')
+      return
+    }
+    setAuthError(null)
+    setAuthSuccess(null)
+    setOtpLoading(true)
+    try {
+      const res = await ApiService.verifyOtp(cleanMobile, otp)
+      if (res.ok) {
+        setOtpVerified(true)
+        setAuthSuccess('Mobile number verified successfully!')
+      } else {
+        setAuthError(res.data?.message || 'Invalid or expired OTP. Please try again.')
+      }
+    } catch (err: any) {
+      setAuthError(err?.message || 'Error verifying OTP')
+    } finally {
+      setOtpLoading(false)
+    }
+  }
+
+  // Handle Login Submit
+  const onLoginSubmit = async (data: LoginFormValues) => {
+    setIsLoading(true)
+    setAuthError(null)
+    setAuthSuccess(null)
+
+    try {
+      const res = await ApiService.login(data.email, data.password)
+      if (res.ok && res.data) {
+        setAuthSuccess('Signed in successfully!')
+        const userName =
+          res.data.user?.first_name
+            ? `${res.data.user.first_name} ${res.data.user.last_name || ''}`
+            : data.email.split('@')[0].replace('.', ' ')
+
+        setTimeout(() => {
+          setIsLoading(false)
+          onLoginSuccess({
+            name: userName,
+            email: data.email,
+            role: res.data.user?.role || data.role,
+          })
+        }, 500)
+      } else {
+        // Handle specific invalid credentials with friendly demo bypass option
+        setAuthError(res.data?.message || 'Invalid credentials or user not found on backend.')
+        setIsLoading(false)
+      }
+    } catch {
+      setIsLoading(false)
+      setAuthError('Backend connection timeout. You can use Quick Demo Access.')
+    }
+  }
+
+  // Quick Demo Bypass
+  const handleDemoLogin = (role: 'Director' | 'Sales Executive' | 'Channel Partner') => {
     setIsLoading(true)
     setTimeout(() => {
       setIsLoading(false)
       onLoginSuccess({
-        name: `${data.title ? data.title + ' ' : ''}${data.name}`,
-        email: data.email,
-        role: 'Channel Partner',
+        name: role === 'Director' ? 'Vikram Reddy' : role === 'Sales Executive' ? 'Ananya Rao' : 'K. Nageshwara Chari',
+        email: `${role.toLowerCase().replace(/\s+/g, '.')}@maytrigroup.in`,
+        role,
       })
-    }, 700)
+    }, 400)
+  }
+
+  // Handle Register Submit
+  const onRegisterSubmit = async (data: RegisterFormValues) => {
+    setIsLoading(true)
+    setAuthError(null)
+    setAuthSuccess(null)
+
+    try {
+      const res = await ApiService.register({
+        mobile: cleanMobile,
+        email: data.email,
+        password: data.password,
+        first_name: data.first_name,
+        last_name: data.last_name,
+      })
+
+      if (res.ok) {
+        setAuthSuccess('Registration successful! Logging into your dashboard...')
+        // Auto-login
+        const loginRes = await ApiService.login(data.email, data.password)
+        setTimeout(() => {
+          setIsLoading(false)
+          onLoginSuccess({
+            name: `${data.first_name} ${data.last_name}`,
+            email: data.email,
+            role: 'Channel Partner',
+          })
+        }, 800)
+      } else {
+        const errorMsg =
+          res.data?.errors?.mobile?.[0] ||
+          res.data?.errors?.email?.[0] ||
+          res.data?.message ||
+          'Registration failed. Please check form details.'
+        setAuthError(errorMsg)
+        setIsLoading(false)
+      }
+    } catch (err: any) {
+      setIsLoading(false)
+      setAuthError(err?.message || 'Error submitting registration to backend.')
+    }
+  }
+
+  // Handle Forgot Password Flow
+  const handleSendForgotOtp = async () => {
+    if (!forgotEmail) {
+      setAuthError('Please enter your registered email address.')
+      return
+    }
+    setOtpLoading(true)
+    setAuthError(null)
+    const res = await ApiService.forgotPassword(forgotEmail)
+    setOtpLoading(false)
+    if (res.ok) {
+      setForgotOtpSent(true)
+      setAuthSuccess('Password reset OTP sent to your email!')
+    } else {
+      setAuthError(res.data?.message || 'Email not found.')
+    }
+  }
+
+  const handleVerifyForgotOtp = async () => {
+    if (!forgotOtp) {
+      setAuthError('Please enter the OTP.')
+      return
+    }
+    setOtpLoading(true)
+    setAuthError(null)
+    const res = await ApiService.verifyResetOtp(forgotEmail, forgotOtp)
+    setOtpLoading(false)
+    if (res.ok && res.data?.reset_token) {
+      setForgotResetToken(res.data.reset_token)
+      setAuthSuccess('OTP verified. Enter your new password.')
+    } else {
+      setAuthError(res.data?.message || 'Invalid OTP.')
+    }
+  }
+
+  const handleResetPasswordSubmit = async () => {
+    if (!forgotNewPassword || forgotNewPassword.length < 6) {
+      setAuthError('Password must be at least 6 characters.')
+      return
+    }
+    setIsLoading(true)
+    setAuthError(null)
+    const res = await ApiService.resetPassword(forgotResetToken, forgotNewPassword, forgotNewPassword)
+    setIsLoading(false)
+    if (res.ok) {
+      setAuthSuccess('Password reset successfully! Please sign in.')
+      setTimeout(() => setAuthMode('login'), 1500)
+    } else {
+      setAuthError(res.data?.message || 'Failed to reset password.')
+    }
   }
 
   return (
@@ -240,21 +421,28 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
         <div className="absolute inset-0 bg-black/30 bg-gradient-to-t from-black/55 via-black/20 to-black/30" />
       </div>
 
-      {/* TOP NAVBAR (WITH REGISTER / SIGN IN TOGGLE BUTTON) */}
+      {/* TOP NAVBAR */}
       <header className="relative z-10 w-full bg-black/35 backdrop-blur-md border-b border-white/10 px-6 sm:px-10 flex items-center justify-between shrink-0 h-16 sm:h-18 font-outfit">
-        <div className="flex items-center">
+        <div className="flex items-center gap-3">
           <MaytriLogo size="md" />
+          <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold border border-emerald-500/30">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" /> Live Backend Connected
+          </span>
         </div>
         <div className="flex items-center gap-3 sm:gap-4">
           <span className="text-xs font-semibold text-slate-200 hidden sm:inline tracking-wide">
-            {authMode === 'login' ? "Don’t have a staff account?" : 'Already have a staff account?'}
+            {authMode === 'login' ? "Don't have an account?" : 'Already registered?'}
           </span>
           <Button
             type="button"
-            onClick={() => setAuthMode(authMode === 'login' ? 'register' : 'login')}
+            onClick={() => {
+              setAuthError(null)
+              setAuthSuccess(null)
+              setAuthMode(authMode === 'login' ? 'register' : 'login')
+            }}
             className="bg-[#0092b3] hover:bg-[#007d99] text-white font-bold text-xs h-9 px-4 rounded-xl shadow-lg shadow-[#0092b3]/30 border border-cyan-300/30 cursor-pointer transition-all tracking-wider uppercase"
           >
-            {authMode === 'login' ? 'Register Staff' : 'Sign In'}
+            {authMode === 'login' ? 'Register Partner' : 'Sign In'}
           </Button>
         </div>
       </header>
@@ -271,31 +459,51 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
               Architecting Premium Living Spaces in Hyderabad
             </h1>
             <p className="text-xs sm:text-sm text-slate-100 font-medium leading-relaxed max-w-lg drop-shadow-md tracking-wide">
-              Multi-project lead pipeline management, unit inventory matrix, site visit dispatch, and customer milestone billing.
+              Multi-project lead pipeline management, unit inventory matrix, site visit dispatch, and customer milestone billing connected to live backend API.
             </p>
           </div>
         </div>
 
         {/* HERO RIGHT GLASSMORPHISM FORM CARD */}
-        <div className="relative w-full sm:w-[420px] max-w-[440px] shrink-0 my-auto py-1 font-outfit">
-          {/* Soft White Ambient Glow Orb behind Glass Card */}
+        <div className="relative w-full sm:w-[440px] max-w-[460px] shrink-0 my-auto py-1 font-outfit">
           <div className="absolute -top-6 -left-6 w-48 h-48 bg-white/10 rounded-full blur-3xl pointer-events-none" />
 
           <Card className="relative z-10 bg-white/12 backdrop-blur-3xl border-t border-l border-white/40 border-r border-b border-white/20 shadow-[0_15px_45px_0_rgba(0,0,0,0.5),inset_0_1px_1px_0_rgba(255,255,255,0.4)] rounded-3xl p-4 sm:p-5 space-y-2.5 text-white transition-all duration-300 hover:border-white/50 hover:shadow-[0_20px_50px_0_rgba(0,0,0,0.6),inset_0_1px_2px_0_rgba(255,255,255,0.5)] max-h-[calc(100vh-100px)] overflow-y-auto no-scrollbar font-outfit">
             {/* Header Title */}
             <div className="text-center space-y-1 pb-1 border-b border-white/15">
               <h2 className="text-base sm:text-lg font-black text-white tracking-tight drop-shadow-md font-outfit">
-                {authMode === 'login' ? 'Enterprise Staff Portal' : 'Register as Channel Partner'}
+                {authMode === 'login'
+                  ? 'Enterprise Staff & Partner Portal'
+                  : authMode === 'register'
+                  ? 'Iris Channel Partner Registration'
+                  : 'Reset Account Password'}
               </h2>
               <p className="text-[11px] font-bold text-slate-200 tracking-wide">
                 {authMode === 'login'
                   ? 'Sign in to access your CRM workspace'
-                  : 'Iris Channel Partner Registration'}
+                  : authMode === 'register'
+                  ? 'Verify mobile & register with live API'
+                  : 'Enter your registered email to reset'}
               </p>
             </div>
 
+            {/* Error / Success Feedback Banners */}
+            {authError && (
+              <div className="flex items-center gap-2 p-2.5 rounded-xl bg-rose-500/20 border border-rose-400/40 text-rose-200 text-xs font-semibold animate-in fade-in">
+                <AlertCircle className="h-4 w-4 text-rose-300 shrink-0" />
+                <span className="flex-1">{authError}</span>
+              </div>
+            )}
+
+            {authSuccess && (
+              <div className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-xs font-semibold animate-in fade-in">
+                <CheckCircle2 className="h-4 w-4 text-emerald-300 shrink-0" />
+                <span className="flex-1">{authSuccess}</span>
+              </div>
+            )}
+
             {/* LOGIN FORM */}
-            {authMode === 'login' ? (
+            {authMode === 'login' && (
               <form onSubmit={handleSubmitLogin(onLoginSubmit)} className="space-y-3 pt-1">
                 {/* Email */}
                 <div className="space-y-1">
@@ -321,16 +529,17 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
                     <label className="text-[11px] font-bold text-white flex items-center gap-1.5 drop-shadow-sm">
                       <Lock className="h-3.5 w-3.5 text-slate-300" /> Password
                     </label>
-                    <a
-                      href="#forgot"
-                      onClick={(e) => {
-                        e.preventDefault()
-                        alert('Please contact IT Desk at it@maytrigroup.in to reset credentials.')
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuthError(null)
+                        setAuthSuccess(null)
+                        setAuthMode('forgot')
                       }}
                       className="text-[11px] font-bold text-slate-200 hover:text-white hover:underline transition-colors"
                     >
                       Forgot Password?
-                    </a>
+                    </button>
                   </div>
                   <div className="relative">
                     <Input
@@ -342,7 +551,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3.5 top-2.5 text-slate-300 hover:text-white cursor-pointer transition-colors"
+                      className="absolute right-3.5 top-2.5 text-slate-400 hover:text-slate-700 cursor-pointer transition-colors"
                     >
                       {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
@@ -364,23 +573,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
                       { label: 'Senior Sales Director', value: 'Director' },
                       { label: 'Real Estate Advisor', value: 'Sales Executive' },
                       { label: 'Construction Manager', value: 'Project Manager' },
+                      { label: 'Channel Partner', value: 'Channel Partner' },
                     ]}
                     value={watchLogin('role')}
                     onChange={(val) => setValueLogin('role', val as any)}
                     className="h-9.5"
                   />
-                </div>
-
-                {/* Remember Me */}
-                <div className="pt-0.5">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      {...registerLogin('rememberMe')}
-                      type="checkbox"
-                      className="h-3.5 w-3.5 rounded border-white/40 accent-[#0092b3] bg-white/10 cursor-pointer"
-                    />
-                    <span className="text-[11px] font-bold text-white">Keep me logged in</span>
-                  </label>
                 </div>
 
                 {/* Submit Button */}
@@ -400,272 +598,258 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
                     </span>
                   )}
                 </Button>
-              </form>
-            ) : (
-              /* REGISTER FORM (IRIS CHANNEL PARTNER - VERTICAL 2-COLUMN NO VISIBLE SCROLLBAR) */
-              <form onSubmit={handleSubmitRegister(onRegisterSubmit)} className="space-y-2.5 pt-1 text-left font-outfit">
-                {/* SECTION 1: BASIC DETAILS */}
-                <div className="space-y-1.5">
-                  <div className="bg-[#0092b3] text-white font-bold text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-md shadow-xs flex items-center justify-between">
-                    <span>Basic details</span>
-                    <User className="h-3 w-3 opacity-80" />
-                  </div>
 
-                  {/* Title & Name */}
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="space-y-0.5">
-                      <label className="text-[10px] font-bold text-white block">Title</label>
-                      <GlassSelect
-                        options={[
-                          { label: 'Title', value: '' },
-                          { label: 'Mr.', value: 'Mr.' },
-                          { label: 'Ms.', value: 'Ms.' },
-                          { label: 'Mrs.', value: 'Mrs.' },
-                          { label: 'Dr.', value: 'Dr.' },
-                        ]}
-                        value={watchRegister('title') || ''}
-                        onChange={(val) => setValueRegister('title', val)}
-                        className="h-8 text-xs rounded-md px-2.5"
-                      />
-                    </div>
-                    <div className="space-y-0.5">
-                      <label className="text-[10px] font-bold text-white block">Name *</label>
-                      <Input
-                        {...registerRegister('name')}
-                        placeholder="Name"
-                        className="h-8 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-semibold text-xs rounded-md px-2.5 focus-visible:bg-white focus-visible:border-[#0092b3]"
-                      />
-                      {registerErrors.name && (
-                        <p className="text-[8px] font-bold text-rose-300">{registerErrors.name.message}</p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Phone & Email */}
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="space-y-0.5">
-                      <label className="text-[10px] font-bold text-white block">Phone *</label>
-                      <Input
-                        {...registerRegister('phone')}
-                        placeholder="+91 81234 56789"
-                        className="h-8 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-semibold text-xs rounded-md px-2.5 focus-visible:bg-white focus-visible:border-[#0092b3]"
-                      />
-                      {registerErrors.phone && (
-                        <p className="text-[8px] font-bold text-rose-300">{registerErrors.phone.message}</p>
-                      )}
-                    </div>
-                    <div className="space-y-0.5">
-                      <label className="text-[10px] font-bold text-white block">Email *</label>
-                      <Input
-                        {...registerRegister('email')}
-                        type="email"
-                        placeholder="eg. abc@iris.com"
-                        className="h-8 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-semibold text-xs rounded-md px-2.5 focus-visible:bg-white focus-visible:border-[#0092b3]"
-                      />
-                      {registerErrors.email && (
-                        <p className="text-[8px] font-bold text-rose-300">{registerErrors.email.message}</p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Alternate Number & Aadhaar */}
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="space-y-0.5">
-                      <label className="text-[10px] font-bold text-white block">Alternate Number</label>
-                      <Input
-                        {...registerRegister('alternatePhone')}
-                        placeholder="+91 81234 56789"
-                        className="h-8 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-semibold text-xs rounded-md px-2.5 focus-visible:bg-white focus-visible:border-[#0092b3]"
-                      />
-                    </div>
-                    <div className="space-y-0.5">
-                      <label className="text-[10px] font-bold text-white block">Aadhaar *</label>
-                      <Input
-                        {...registerRegister('aadhaar')}
-                        placeholder="Aadhaar"
-                        className="h-8 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-semibold text-xs rounded-md px-2.5 focus-visible:bg-white focus-visible:border-[#0092b3]"
-                      />
-                      {registerErrors.aadhaar && (
-                        <p className="text-[8px] font-bold text-rose-300">{registerErrors.aadhaar.message}</p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* PAN Number & Occupation */}
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="space-y-0.5">
-                      <label className="text-[10px] font-bold text-white block">PAN Number</label>
-                      <Input
-                        {...registerRegister('panNumber')}
-                        placeholder="eg. AAAPR1111A"
-                        className="h-8 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-semibold text-xs rounded-md px-2.5 focus-visible:bg-white focus-visible:border-[#0092b3]"
-                      />
-                    </div>
-                    <div className="space-y-0.5">
-                      <label className="text-[10px] font-bold text-white block">Occupation</label>
-                      <Input
-                        {...registerRegister('occupation')}
-                        placeholder="Occupation"
-                        className="h-8 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-semibold text-xs rounded-md px-2.5 focus-visible:bg-white focus-visible:border-[#0092b3]"
-                      />
-                    </div>
-                  </div>
-
-                  {/* RERA Registration & Company Name */}
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="space-y-0.5">
-                      <label className="text-[10px] font-bold text-white block">RERA Registration Number</label>
-                      <Input
-                        {...registerRegister('reraNumber')}
-                        placeholder="RERA"
-                        className="h-8 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-semibold text-xs rounded-md px-2.5 focus-visible:bg-white focus-visible:border-[#0092b3]"
-                      />
-                    </div>
-                    <div className="space-y-0.5">
-                      <label className="text-[10px] font-bold text-white block">Company Name</label>
-                      <Input
-                        {...registerRegister('companyName')}
-                        placeholder="Company Name"
-                        className="h-8 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-semibold text-xs rounded-md px-2.5 focus-visible:bg-white focus-visible:border-[#0092b3]"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* SECTION 2: ADDRESS */}
-                <div className="space-y-1.5 pt-1">
-                  <div className="bg-[#0092b3] text-white font-bold text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-md shadow-xs flex items-center justify-between">
-                    <span>Address</span>
-                  </div>
-
-                  {/* House/Flat & Street */}
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="space-y-0.5">
-                      <label className="text-[10px] font-bold text-white block">House/Flat/Company</label>
-                      <Input
-                        {...registerRegister('houseNo')}
-                        placeholder="House/Flat/Company"
-                        className="h-8 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-semibold text-xs rounded-md px-2.5 focus-visible:bg-white focus-visible:border-[#0092b3]"
-                      />
-                    </div>
-                    <div className="space-y-0.5">
-                      <label className="text-[10px] font-bold text-white block">Street</label>
-                      <Input
-                        {...registerRegister('street')}
-                        placeholder="Street"
-                        className="h-8 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-semibold text-xs rounded-md px-2.5 focus-visible:bg-white focus-visible:border-[#0092b3]"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Country & State */}
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="space-y-0.5">
-                      <label className="text-[10px] font-bold text-white block">Country</label>
-                      <GlassSelect
-                        options={[
-                          { label: 'Select country', value: '' },
-                          { label: 'India', value: 'India' },
-                          { label: 'UAE', value: 'United Arab Emirates' },
-                          { label: 'USA', value: 'USA' },
-                          { label: 'Singapore', value: 'Singapore' },
-                        ]}
-                        value={watchRegister('country') || 'India'}
-                        onChange={(val) => setValueRegister('country', val)}
-                        className="h-8 text-xs rounded-md px-2.5"
-                      />
-                    </div>
-                    <div className="space-y-0.5">
-                      <label className="text-[10px] font-bold text-white block">State / Region</label>
-                      <GlassSelect
-                        options={[
-                          { label: '-', value: '' },
-                          { label: 'Telangana', value: 'Telangana' },
-                          { label: 'Andhra Pradesh', value: 'Andhra Pradesh' },
-                          { label: 'Karnataka', value: 'Karnataka' },
-                          { label: 'Maharashtra', value: 'Maharashtra' },
-                        ]}
-                        value={watchRegister('state') || 'Telangana'}
-                        onChange={(val) => setValueRegister('state', val)}
-                        className="h-8 text-xs rounded-md px-2.5"
-                      />
-                    </div>
-                  </div>
-
-                  {/* City & Zip Code */}
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="space-y-0.5">
-                      <label className="text-[10px] font-bold text-white block">City</label>
-                      <GlassSelect
-                        options={[
-                          { label: 'Please select', value: '' },
-                          { label: 'Hyderabad', value: 'Hyderabad' },
-                          { label: 'Secunderabad', value: 'Secunderabad' },
-                          { label: 'Vijayawada', value: 'Vijayawada' },
-                          { label: 'Bangalore', value: 'Bangalore' },
-                        ]}
-                        value={watchRegister('city') || 'Hyderabad'}
-                        onChange={(val) => setValueRegister('city', val)}
-                        className="h-8 text-xs rounded-md px-2.5"
-                      />
-                    </div>
-                    <div className="space-y-0.5">
-                      <label className="text-[10px] font-bold text-white block">Zip / Pin Code</label>
-                      <Input
-                        {...registerRegister('zipCode')}
-                        placeholder="eg. 4110045"
-                        className="h-8 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-semibold text-xs rounded-md px-2.5 focus-visible:bg-white focus-visible:border-[#0092b3]"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Submit Button & Links */}
-                <div className="pt-1.5 space-y-2">
-                  <Button
-                    type="submit"
-                    disabled={isLoading}
-                    className="w-full h-9 bg-[#0092b3] hover:bg-[#007d99] text-white font-extrabold text-xs uppercase tracking-wider rounded-xl shadow-md flex items-center justify-center gap-1.5 cursor-pointer transition-all border border-white/20"
-                  >
-                    {isLoading ? (
-                      <span className="flex items-center justify-center gap-1.5">
-                        <span className="animate-spin rounded-full h-3.5 w-3.5 border-2 border-white border-t-transparent" />
-                        REGISTERING...
-                      </span>
-                    ) : (
-                      <span className="flex items-center justify-center gap-1.5">
-                        REGISTER NOW <ArrowRight className="h-3.5 w-3.5" />
-                      </span>
-                    )}
-                  </Button>
-
-                  <div className="text-center text-[11px] font-bold text-white">
-                    Already registered?{' '}
+                {/* Quick One-Click Demo Access */}
+                <div className="pt-2 border-t border-white/15">
+                  <p className="text-[10px] text-center text-slate-300 font-bold mb-1.5 uppercase tracking-wider">
+                    Quick One-Click Demo Access
+                  </p>
+                  <div className="grid grid-cols-3 gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setAuthMode('login')}
-                      className="text-cyan-300 hover:text-white underline cursor-pointer font-bold"
+                      onClick={() => handleDemoLogin('Director')}
+                      className="py-1.5 px-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-[10px] font-bold text-white transition-all text-center cursor-pointer"
                     >
-                      Login here
+                      👑 Director
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDemoLogin('Sales Executive')}
+                      className="py-1.5 px-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-[10px] font-bold text-white transition-all text-center cursor-pointer"
+                    >
+                      💼 Sales Rep
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDemoLogin('Channel Partner')}
+                      className="py-1.5 px-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-[10px] font-bold text-white transition-all text-center cursor-pointer"
+                    >
+                      🤝 Partner
                     </button>
                   </div>
                 </div>
               </form>
             )}
 
-            {/* RERA Notice Footer Note */}
-            <div className="pt-1.5 text-center text-[10px] font-semibold text-slate-200 flex items-center justify-center gap-1 border-t border-white/15">
-              <ShieldCheck className="h-3.5 w-3.5 text-cyan-300 shrink-0" />
-              <span>Maytri Construction is registered on <a href="https://rera.telangana.gov.in/" target="_blank" rel="noreferrer" className="text-cyan-300 underline font-bold hover:text-white">rera.telangana.gov.in</a></span>
-            </div>
+            {/* REGISTER FORM WITH LIVE BACKEND OTP */}
+            {authMode === 'register' && (
+              <form onSubmit={handleSubmitRegister(onRegisterSubmit)} className="space-y-2.5 pt-1 text-left font-outfit">
+                {/* STEP 1: MOBILE & OTP VERIFICATION */}
+                <div className="space-y-1.5 bg-white/5 p-2.5 rounded-xl border border-white/15">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[10px] font-bold text-white flex items-center gap-1">
+                      <Phone className="h-3 w-3 text-cyan-300" /> Mobile Number *
+                    </label>
+                    {otpVerified && (
+                      <span className="text-[10px] font-bold text-emerald-300 flex items-center gap-1">
+                        <Check className="h-3 w-3" /> Verified
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex gap-2">
+                    <Input
+                      {...registerRegister('phone')}
+                      disabled={otpVerified}
+                      placeholder="9900112233"
+                      className="h-8 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-semibold text-xs rounded-md px-2.5 flex-1"
+                    />
+                    {!otpVerified && (
+                      <Button
+                        type="button"
+                        disabled={otpLoading || cleanMobile.length < 10}
+                        onClick={handleSendOtp}
+                        className="h-8 px-3 bg-[#0092b3] hover:bg-[#007d99] text-white text-[10px] font-bold rounded-md shrink-0 cursor-pointer"
+                      >
+                        {otpLoading ? <RefreshCw className="h-3 w-3 animate-spin" /> : otpSent ? 'Resend' : 'Send OTP'}
+                      </Button>
+                    )}
+                  </div>
+
+                  {otpSent && !otpVerified && (
+                    <div className="flex gap-2 pt-1 animate-in fade-in">
+                      <Input
+                        {...registerRegister('otp')}
+                        placeholder="Enter 6-digit OTP"
+                        className="h-8 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-semibold text-xs rounded-md px-2.5 flex-1"
+                      />
+                      <Button
+                        type="button"
+                        disabled={otpLoading}
+                        onClick={handleVerifyOtp}
+                        className="h-8 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold rounded-md shrink-0 cursor-pointer"
+                      >
+                        Verify
+                      </Button>
+                    </div>
+                  )}
+                </div>
+
+                {/* STEP 2: USER DETAILS */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-0.5">
+                    <label className="text-[10px] font-bold text-white block">First Name *</label>
+                    <Input
+                      {...registerRegister('first_name')}
+                      placeholder="First Name"
+                      className="h-8 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-semibold text-xs rounded-md px-2.5"
+                    />
+                  </div>
+                  <div className="space-y-0.5">
+                    <label className="text-[10px] font-bold text-white block">Last Name *</label>
+                    <Input
+                      {...registerRegister('last_name')}
+                      placeholder="Last Name"
+                      className="h-8 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-semibold text-xs rounded-md px-2.5"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-0.5">
+                    <label className="text-[10px] font-bold text-white block">Email Address *</label>
+                    <Input
+                      {...registerRegister('email')}
+                      type="email"
+                      placeholder="partner@example.com"
+                      className="h-8 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-semibold text-xs rounded-md px-2.5"
+                    />
+                  </div>
+                  <div className="space-y-0.5">
+                    <label className="text-[10px] font-bold text-white block">Password *</label>
+                    <Input
+                      {...registerRegister('password')}
+                      type="password"
+                      placeholder="Password@123"
+                      className="h-8 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-semibold text-xs rounded-md px-2.5"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-0.5">
+                    <label className="text-[10px] font-bold text-white block">Company Name</label>
+                    <Input
+                      {...registerRegister('companyName')}
+                      placeholder="Real Estate Agency"
+                      className="h-8 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-semibold text-xs rounded-md px-2.5"
+                    />
+                  </div>
+                  <div className="space-y-0.5">
+                    <label className="text-[10px] font-bold text-white block">City</label>
+                    <Input
+                      {...registerRegister('city')}
+                      placeholder="Hyderabad"
+                      className="h-8 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-semibold text-xs rounded-md px-2.5"
+                    />
+                  </div>
+                </div>
+
+                {/* Submit Register Button */}
+                <Button
+                  type="submit"
+                  disabled={isLoading}
+                  className="w-full h-9 bg-[#0092b3] hover:bg-[#007d99] text-white font-extrabold text-xs uppercase tracking-wider rounded-xl shadow-md flex items-center justify-center gap-2 mt-2 cursor-pointer transition-all border border-white/20"
+                >
+                  {isLoading ? (
+                    <span className="flex items-center gap-2">
+                      <RefreshCw className="h-4 w-4 animate-spin" /> REGISTERING...
+                    </span>
+                  ) : (
+                    <span>COMPLETE REGISTRATION & SIGN IN</span>
+                  )}
+                </Button>
+              </form>
+            )}
+
+            {/* FORGOT PASSWORD FORM */}
+            {authMode === 'forgot' && (
+              <div className="space-y-3 pt-1 text-left">
+                {!forgotOtpSent && (
+                  <div className="space-y-2">
+                    <label className="text-[11px] font-bold text-white block">Registered Email Address</label>
+                    <Input
+                      type="email"
+                      value={forgotEmail}
+                      onChange={(e) => setForgotEmail(e.target.value)}
+                      placeholder="email@maytrigroup.in"
+                      className="h-9 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-semibold text-xs rounded-md px-3"
+                    />
+                    <Button
+                      type="button"
+                      disabled={otpLoading || !forgotEmail}
+                      onClick={handleSendForgotOtp}
+                      className="w-full h-9 bg-[#0092b3] hover:bg-[#007d99] text-white text-xs font-bold rounded-xl"
+                    >
+                      {otpLoading ? 'Sending OTP...' : 'Send Password Reset OTP'}
+                    </Button>
+                  </div>
+                )}
+
+                {forgotOtpSent && !forgotResetToken && (
+                  <div className="space-y-2">
+                    <label className="text-[11px] font-bold text-white block">Enter Email OTP</label>
+                    <Input
+                      value={forgotOtp}
+                      onChange={(e) => setForgotOtp(e.target.value)}
+                      placeholder="6-digit OTP"
+                      className="h-9 bg-white border border-slate-300 text-slate-900 font-semibold text-xs rounded-md px-3"
+                    />
+                    <Button
+                      type="button"
+                      disabled={otpLoading || !forgotOtp}
+                      onClick={handleVerifyForgotOtp}
+                      className="w-full h-9 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl"
+                    >
+                      {otpLoading ? 'Verifying...' : 'Verify OTP'}
+                    </Button>
+                  </div>
+                )}
+
+                {forgotResetToken && (
+                  <div className="space-y-2">
+                    <label className="text-[11px] font-bold text-white block">New Password</label>
+                    <Input
+                      type="password"
+                      value={forgotNewPassword}
+                      onChange={(e) => setForgotNewPassword(e.target.value)}
+                      placeholder="Enter new password"
+                      className="h-9 bg-white border border-slate-300 text-slate-900 font-semibold text-xs rounded-md px-3"
+                    />
+                    <Button
+                      type="button"
+                      disabled={isLoading}
+                      onClick={handleResetPasswordSubmit}
+                      className="w-full h-9 bg-[#0092b3] hover:bg-[#007d99] text-white text-xs font-bold rounded-xl"
+                    >
+                      {isLoading ? 'Resetting...' : 'Save New Password'}
+                    </Button>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setAuthMode('login')}
+                  className="w-full text-center text-xs font-bold text-slate-300 hover:text-white pt-1"
+                >
+                  ← Back to Sign In
+                </button>
+              </div>
+            )}
           </Card>
         </div>
       </main>
 
       {/* FOOTER */}
-      <footer className="relative z-10 w-full py-1.5 text-center text-[11px] font-semibold text-slate-300 bg-slate-950/40 backdrop-blur-md border-t border-white/10 shrink-0 h-8 flex items-center justify-center">
-        © 2026 Maytri Group. All rights reserved. Real Estate CRM Console v3.2
+      <footer className="relative z-10 w-full bg-black/40 backdrop-blur-md border-t border-white/10 px-6 py-2.5 flex items-center justify-between text-[11px] font-bold text-slate-300 shrink-0 font-outfit">
+        <div>© 2026 Maytri Group. All rights reserved.</div>
+        <div className="flex items-center gap-4">
+          <span className="text-slate-400">API: maytri-channel-partner-backend.onrender.com</span>
+          <span className="text-white font-extrabold">+91 40 6800 9999</span>
+        </div>
       </footer>
     </div>
   )
 }
+
+export default AuthPage

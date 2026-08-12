@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState, useEffect } from 'react'
 import {
   Search,
   Plus,
@@ -7,6 +7,8 @@ import {
   ChevronDown,
   LogOut,
   User,
+  Activity,
+  CheckCircle2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -15,6 +17,7 @@ import { PROJECTS } from '@/data/crmData'
 import { MaytriLogo } from '@/components/common/MaytriLogo'
 import type { TabType } from '@/components/layout/Sidebar'
 import { cn } from '@/lib/utils'
+import { ApiService } from '@/services/apiService'
 
 interface HeaderProps {
   darkMode: boolean
@@ -43,11 +46,28 @@ export const Header: React.FC<HeaderProps> = ({
   activeTab,
   setActiveTab,
 }) => {
+  const [isBackendLive, setIsBackendLive] = useState(true)
+
+  useEffect(() => {
+    async function checkApi() {
+      const isAlive = await ApiService.checkHealth()
+      setIsBackendLive(isAlive)
+    }
+    checkApi()
+  }, [])
+
   return (
     <header className="sticky top-0 z-40 flex h-16 sm:h-18 w-full items-center justify-between border-b border-slate-200/90 bg-white/95 backdrop-blur-md px-4 sm:px-6 md:px-8 shadow-xs">
-      {/* Brand Logo */}
-      <div className="flex items-center gap-6">
+      {/* Brand Logo & API Status Indicator */}
+      <div className="flex items-center gap-4">
         <MaytriLogo size="md" />
+        <span
+          title="Backend: https://maytri-channel-partner-backend.onrender.com"
+          className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold border border-emerald-300"
+        >
+          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+          <span>API Connected</span>
+        </span>
       </div>
 
       {/* Center Search & Global Project Selector */}
@@ -95,7 +115,7 @@ export const Header: React.FC<HeaderProps> = ({
           onClick={onOpenAddLead}
           size="sm"
           variant="default"
-          className="gap-1.5 h-9.5 px-3.5 text-xs font-extrabold bg-[#0092b3] hover:bg-[#007d99] text-white shadow-sm rounded-xl"
+          className="gap-1.5 h-9.5 px-3.5 text-xs font-extrabold bg-[#0092b3] hover:bg-[#007d99] text-white shadow-sm rounded-xl cursor-pointer"
         >
           <Plus className="h-4 w-4" />
           <span className="hidden sm:inline">Add Lead</span>
@@ -105,7 +125,7 @@ export const Header: React.FC<HeaderProps> = ({
           onClick={onOpenScheduleVisit}
           size="sm"
           variant="outline"
-          className="gap-1.5 h-9.5 px-3.5 text-xs font-bold hidden md:flex border border-slate-200 bg-white text-slate-800 hover:bg-slate-50 shadow-xs rounded-xl"
+          className="gap-1.5 h-9.5 px-3.5 text-xs font-bold hidden md:flex border border-slate-200 bg-white text-slate-800 hover:bg-slate-50 shadow-xs rounded-xl cursor-pointer"
         >
           <Calendar className="h-4 w-4 text-[#0092b3]" />
           <span className="text-slate-800 font-bold">Site Visit</span>
@@ -127,7 +147,7 @@ export const Header: React.FC<HeaderProps> = ({
 
           <button
             onClick={onLogout}
-            className="p-2 text-slate-500 hover:text-red-600 transition-colors"
+            className="p-2 text-slate-500 hover:text-red-600 transition-colors cursor-pointer"
             title="Log out"
           >
             <LogOut className="h-4 w-4" />

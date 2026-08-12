@@ -18,8 +18,8 @@ export interface Lead {
   project: string
   unitType: string
   budget: string
-  stage: 'New Inquiry' | 'Site Visit Scheduled' | 'Token / Negotiation' | 'Loan Processing' | 'Booked' | 'Lost'
-  source: 'Website Direct' | 'MagicBricks' | 'Housing.com' | 'Referral' | 'Facebook Ads' | 'Site Walk-in'
+  stage: 'New Inquiry' | 'Site Visit Scheduled' | 'Token / Negotiation' | 'Loan Processing' | 'Booked' | 'Lost' | string
+  source: 'Website Direct' | 'MagicBricks' | 'Housing.com' | 'Referral' | 'Facebook Ads' | 'Site Walk-in' | 'Channel Partner' | string
   assignedTo: string
   notes: string
   createdDate: string
