@@ -6,15 +6,17 @@ import type {
   Booking,
 } from '@/data/appData'
 
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || ''
+const RAW_ENV_URL = (import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || '').trim()
+
+export const API_BASE_URL = RAW_ENV_URL || 'https://maytri-channel-partner-backend.onrender.com'
 
 // Helper to build absolute media URLs for backend relative file paths (e.g. /media/...)
 export function getFullMediaUrl(path: string | null | undefined): string {
   if (!path) return ''
   if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('blob:')) return path
-  const base = API_BASE_URL
-    ? API_BASE_URL.replace(/\/api\/?$/, '').replace(/\/$/, '')
-    : 'https://maytri-channel-partner-backend.onrender.com'
+  const base = (API_BASE_URL || 'https://maytri-channel-partner-backend.onrender.com')
+    .replace(/\/api\/?$/, '')
+    .replace(/\/+$/, '')
   const cleanPath = path.startsWith('/') ? path : `/${path}`
   return `${base}${cleanPath}`
 }
@@ -139,9 +141,13 @@ async function apiFetch<T = any>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<{ ok: boolean; data?: T; status: number; message?: string; errors?: any }> {
-  const base = API_BASE_URL ? API_BASE_URL.replace(/\/$/, '') : ''
-  const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`
-  const url = base ? `${base}${cleanEndpoint}` : cleanEndpoint
+  const base = (API_BASE_URL || 'https://maytri-channel-partner-backend.onrender.com').replace(/\/+$/, '')
+  let cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`
+  if (!cleanEndpoint.startsWith('/api/') && cleanEndpoint !== '/api') {
+    cleanEndpoint = `/api${cleanEndpoint}`
+  }
+
+  const url = `${base}${cleanEndpoint}`
   const token = AuthToken.getAccess()
 
   const headers: Record<string, string> = {
@@ -687,21 +693,50 @@ export const ApiService = {
   },
 
   // Leads: Create
-  async createLead(newLeadData: Partial<Lead> & {
-    project_id?: number
+  async createLead(newLeadData: {
+    customer_name?: string
+    mobile?: string
+    email?: string
     city?: string
+    project_id?: number
     requirement?: string
     follow_up_date?: string
+    name?: string
+    phone?: string
+    project?: string
+    unitType?: string
+    budget?: string
+    stage?: string
+    source?: string
+    notes?: string
+    assignedTo?: string
   }): Promise<{ ok: boolean; data?: Lead; error?: string }> {
-    const cleanMobile = newLeadData.phone ? newLeadData.phone.replace(/[^0-9]/g, '').slice(-10) : '9876543210'
-    const payload = {
-      customer_name: newLeadData.name || 'New Customer',
+    const rawMobile = newLeadData.mobile || newLeadData.phone || ''
+    const cleanMobile = rawMobile.replace(/[^0-9]/g, '').slice(-10) || '9876543210'
+
+    const payload: Record<string, any> = {
+      customer_name: (newLeadData.customer_name || newLeadData.name || 'New Customer').trim(),
       mobile: cleanMobile,
-      email: newLeadData.email || undefined,
-      city: newLeadData.city || 'Hyderabad',
-      project_id: newLeadData.project_id || 1,
-      requirement: newLeadData.requirement || newLeadData.notes || newLeadData.unitType || 'Apartment requirement',
-      follow_up_date: newLeadData.follow_up_date || new Date(Date.now() + 86400000 * 3).toISOString(),
+      city: (newLeadData.city || 'Hyderabad').trim(),
+      project_id: Number(newLeadData.project_id) || 1,
+    }
+
+    if (newLeadData.email?.trim()) {
+      payload.email = newLeadData.email.trim()
+    }
+
+    const reqText = (newLeadData.requirement || newLeadData.notes || newLeadData.unitType || '').trim()
+    if (reqText) {
+      payload.requirement = reqText
+    }
+
+    if (newLeadData.follow_up_date) {
+      try {
+        const d = new Date(newLeadData.follow_up_date)
+        payload.follow_up_date = !isNaN(d.getTime()) ? d.toISOString() : newLeadData.follow_up_date
+      } catch {
+        payload.follow_up_date = newLeadData.follow_up_date
+      }
     }
 
     const res = await apiFetch<BackendLead>('/api/leads/', {

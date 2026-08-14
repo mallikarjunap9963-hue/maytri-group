@@ -7,7 +7,6 @@ import {
   Mail,
   MapPin,
   ShieldCheck,
-  UserPlus,
   Copy,
   Check,
   LayoutGrid,
@@ -19,14 +18,6 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from '@/components/ui/dialog'
 import { ApiService } from '@/services/apiService'
 import { MiniLoader } from '@/components/common/MiniLoader'
 import { cn } from '@/lib/utils'
@@ -52,17 +43,6 @@ export const MyTeamTab: React.FC = () => {
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('table')
   const [copiedCode, setCopiedCode] = useState<string | null>(null)
 
-  // Add Member Modal State
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false)
-  const [newMemberName, setNewMemberName] = useState('')
-  const [newMemberPhone, setNewMemberPhone] = useState('')
-  const [newMemberEmail, setNewMemberEmail] = useState('')
-  const [newMemberRole, setNewMemberRole] = useState<'CHANNEL_PARTNER' | 'CP_HEAD'>('CHANNEL_PARTNER')
-  const [newMemberCity, setNewMemberCity] = useState('Hyderabad')
-  const [newMemberSponsor, setNewMemberSponsor] = useState('')
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [addError, setAddError] = useState<string | null>(null)
-
   const fetchTeamData = async () => {
     setLoading(true)
     try {
@@ -75,10 +55,6 @@ export const MyTeamTab: React.FC = () => {
       const profile = profileRes?.ok
         ? profileRes.data?.data || profileRes.data?.profile || profileRes.data
         : null
-
-      if (profile?.partner_code) {
-        setNewMemberSponsor(profile.partner_code)
-      }
 
       // 1. Check GET /api/partners/my-team response
       if (teamRes && teamRes.ok && teamRes.data) {
@@ -177,43 +153,7 @@ export const MyTeamTab: React.FC = () => {
     setTimeout(() => setCopiedCode(null), 2000)
   }
 
-  const handleAddMemberSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setAddError(null)
 
-    if (!newMemberName.trim() || !newMemberPhone.trim()) {
-      setAddError('Please provide Partner Name and Phone number')
-      return
-    }
-
-    setIsSubmitting(true)
-
-    try {
-      const newMember: TeamMember = {
-        id: `local-cp-${Date.now()}`,
-        name: newMemberName.trim(),
-        code: `MAY-CP-${Math.floor(1000 + Math.random() * 9000)}`,
-        role: newMemberRole,
-        phone: newMemberPhone.trim(),
-        email: newMemberEmail.trim() || '-',
-        city: newMemberCity.trim() || 'Hyderabad',
-        parentSponsor: newMemberSponsor.trim() || 'MAYTRIA02',
-        status: 'Active',
-        joinDate: new Date().toISOString().split('T')[0],
-      }
-
-      setTeamMembers((prev) => [newMember, ...prev])
-      setIsAddModalOpen(false)
-      // Reset
-      setNewMemberName('')
-      setNewMemberPhone('')
-      setNewMemberEmail('')
-    } catch (err: any) {
-      setAddError(err?.message || 'Failed to add team member.')
-    } finally {
-      setIsSubmitting(false)
-    }
-  }
 
   const filteredMembers = teamMembers.filter((m) => {
     const q = searchQuery.toLowerCase()
@@ -267,14 +207,6 @@ export const MyTeamTab: React.FC = () => {
           >
             <RefreshCw className="h-3.5 w-3.5 text-[#0092b3]" />
             <span>Refresh</span>
-          </Button>
-
-          <Button
-            onClick={() => setIsAddModalOpen(true)}
-            className="h-9 px-3.5 bg-[#0092b3] hover:bg-[#007d99] text-white font-extrabold text-xs gap-1.5 rounded-xl shadow-2xs cursor-pointer"
-          >
-            <UserPlus className="h-4 w-4" />
-            <span>Add Member</span>
           </Button>
         </div>
       </div>
@@ -398,14 +330,6 @@ export const MyTeamTab: React.FC = () => {
                 : 'Your team list will display partners registered under your sponsor code.'}
             </p>
           </div>
-          <Button
-            onClick={() => setIsAddModalOpen(true)}
-            size="sm"
-            className="h-8.5 px-3.5 bg-[#0092b3] hover:bg-[#007d99] text-white font-bold text-xs gap-1.5 rounded-xl shadow-2xs cursor-pointer inline-flex mt-1"
-          >
-            <UserPlus className="h-3.5 w-3.5" />
-            <span>Add Member</span>
-          </Button>
         </Card>
       ) : viewMode === 'table' ? (
         /* TABLE VIEW */
@@ -632,117 +556,6 @@ export const MyTeamTab: React.FC = () => {
           })}
         </div>
       )}
-
-      {/* ADD TEAM MEMBER MODAL */}
-      <Dialog open={isAddModalOpen} onOpenChange={setIsAddModalOpen}>
-        <DialogContent className="sm:max-w-md bg-white text-slate-900 border border-slate-200 rounded-2xl shadow-2xl p-6">
-          <DialogHeader>
-            <div className="flex items-center gap-2">
-              <div className="h-8 w-8 rounded-xl bg-[#0092b3]/10 text-[#0092b3] flex items-center justify-center font-bold">
-                <UserPlus className="h-4 w-4" />
-              </div>
-              <div>
-                <DialogTitle className="text-base font-bold text-slate-900">Add Team Member</DialogTitle>
-                <DialogDescription className="text-xs text-slate-500 font-normal">
-                  Register a new channel partner under your network
-                </DialogDescription>
-              </div>
-            </div>
-          </DialogHeader>
-
-          <form onSubmit={handleAddMemberSubmit} className="space-y-3.5 py-1 text-xs text-slate-800">
-            {addError && (
-              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
-                {addError}
-              </div>
-            )}
-
-            <div>
-              <label className="font-bold text-slate-700 block mb-1">Partner Full Name *</label>
-              <Input
-                placeholder="e.g. Ramesh Reddy"
-                value={newMemberName}
-                onChange={(e) => setNewMemberName(e.target.value)}
-                className="h-9 text-xs rounded-xl"
-                required
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label className="font-bold text-slate-700 block mb-1">Mobile Number *</label>
-                <Input
-                  placeholder="+91 98765 43210"
-                  value={newMemberPhone}
-                  onChange={(e) => setNewMemberPhone(e.target.value)}
-                  className="h-9 text-xs rounded-xl"
-                  required
-                />
-              </div>
-              <div>
-                <label className="font-bold text-slate-700 block mb-1">Email Address</label>
-                <Input
-                  placeholder="partner@example.com"
-                  value={newMemberEmail}
-                  onChange={(e) => setNewMemberEmail(e.target.value)}
-                  className="h-9 text-xs rounded-xl"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label className="font-bold text-slate-700 block mb-1">Role / Designation</label>
-                <select
-                  value={newMemberRole}
-                  onChange={(e) => setNewMemberRole(e.target.value as any)}
-                  className="w-full h-9 rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#0092b3]"
-                >
-                  <option value="CHANNEL_PARTNER">Channel Partner</option>
-                  <option value="CP_HEAD">CP Head</option>
-                </select>
-              </div>
-              <div>
-                <label className="font-bold text-slate-700 block mb-1">City</label>
-                <Input
-                  placeholder="Hyderabad"
-                  value={newMemberCity}
-                  onChange={(e) => setNewMemberCity(e.target.value)}
-                  className="h-9 text-xs rounded-xl"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="font-bold text-slate-700 block mb-1">Superior / Sponsor Code</label>
-              <Input
-                placeholder="e.g. MAYTRIA02"
-                value={newMemberSponsor}
-                onChange={(e) => setNewMemberSponsor(e.target.value)}
-                className="h-9 text-xs rounded-xl font-mono"
-              />
-            </div>
-
-            <DialogFooter className="pt-2 gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setIsAddModalOpen(false)}
-                className="h-8.5 text-xs font-bold border-slate-200 text-slate-700 rounded-xl"
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                disabled={isSubmitting}
-                className="h-8.5 text-xs font-bold bg-[#0092b3] hover:bg-[#007d99] text-white rounded-xl"
-              >
-                {isSubmitting ? 'Adding...' : 'Add Member'}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }
