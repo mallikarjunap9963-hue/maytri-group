@@ -50,18 +50,31 @@ export const ProjectLeadsModal: React.FC<ProjectLeadsModalProps> = ({
   const [currentPage, setCurrentPage] = useState(1)
   const pageSize = 5
 
+  const isLeadForProject = (l: Lead, p: Project): boolean => {
+    if (!l || !p) return false
+    const projName = (p.name || '').toLowerCase().trim()
+    const leadProj = (l.project || (l as any).project_name || '').toLowerCase().trim()
+    if (leadProj && projName) {
+      if (leadProj === projName || leadProj.includes(projName) || projName.includes(leadProj)) {
+        return true
+      }
+    }
+    const pId = String(p.id || '').toLowerCase()
+    const lProjId = String((l as any).project_id || (l as any).projectId || '').toLowerCase()
+    if (pId && lProjId && pId === lProjId) {
+      return true
+    }
+    const numPId = Number(pId.replace(/\D/g, ''))
+    const numLId = Number(lProjId.replace(/\D/g, ''))
+    if (numPId > 0 && numLId > 0 && numPId === numLId) {
+      return true
+    }
+    return false
+  }
+
   const projectLeads = project
-    ? leads.filter((l) => {
-        if (!l.project) return true
-        const projNameMatch =
-          l.project.toLowerCase().includes(project.name.toLowerCase()) ||
-          project.name.toLowerCase().includes(l.project.toLowerCase())
-        const numericProjId = Number(project.id.replace(/\D/g, ''))
-        const numericLeadProjId = Number(String(l.project_id || '').replace(/\D/g, ''))
-        const projIdMatch = numericProjId > 0 && numericLeadProjId > 0 && numericProjId === numericLeadProjId
-        return projNameMatch || projIdMatch
-      })
-    : leads
+    ? leads.filter((l) => isLeadForProject(l, project))
+    : []
 
   const filteredLeads = projectLeads.filter(
     (l) =>

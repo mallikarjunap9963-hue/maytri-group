@@ -14,7 +14,8 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { ApiService } from '@/services/apiService'
+import { ApiService, AuthToken } from '@/services/apiService'
+import { NetworkTreeSkeleton } from '@/components/common/Skeletons'
 import { cn } from '@/lib/utils'
 
 export interface PartnerNode {
@@ -28,7 +29,23 @@ export interface PartnerNode {
   children?: PartnerNode[]
 }
 
-const DEFAULT_HIERARCHY_DATA: PartnerNode[] = [
+const isApprovedAccount = (item: any): boolean => {
+  if (!item) return false
+  if (item.is_approved === true) return true
+  const rawStatus = String(item.kyc_status || item.status || '').toUpperCase().trim()
+  if (
+    rawStatus === 'APPROVED' ||
+    rawStatus === 'ACTIVE' ||
+    rawStatus === 'CONFIRMED' ||
+    rawStatus.includes('APPROV')
+  ) {
+    return true
+  }
+  if (item.user?.is_approved === true) return true
+  return false
+}
+
+const DEFAULT_CP_HEAD_TREE: PartnerNode[] = [
   {
     id: 'head-1',
     code: 'MAYTRIA02',
@@ -165,7 +182,7 @@ const OrgChartNode: React.FC<OrgChartNodeProps> = ({ node, defaultExpanded = tru
 }
 
 export const NetworkTreeTab: React.FC = () => {
-  const [partnerNodes, setPartnerNodes] = useState<PartnerNode[]>(DEFAULT_HIERARCHY_DATA)
+  const [partnerNodes, setPartnerNodes] = useState<PartnerNode[]>([])
   const [loading, setLoading] = useState<boolean>(true)
   const [searchQuery, setSearchQuery] = useState('')
   const [expandAll, setExpandAll] = useState(true)
@@ -180,61 +197,94 @@ export const NetworkTreeTab: React.FC = () => {
         ApiService.getMyTeam().catch(() => null),
       ])
 
+      const profile = profileRes?.ok
+        ? profileRes.data?.data || profileRes.data?.profile || profileRes.data
+        : null
+      const user = AuthToken.getUser()
+      const cachedDesignation = localStorage.getItem('maytri_profile_designation')
+      const cachedRole = localStorage.getItem('maytri_user_role')
+      const rawType =
+        profile?.partner_type ||
+        profile?.designation ||
+        profile?.role ||
+        cachedDesignation ||
+        user?.role ||
+        cachedRole ||
+        ''
+      const isCpHead =
+        rawType.toUpperCase() === 'CP_HEAD' ||
+        rawType.toUpperCase().includes('HEAD')
+
+      const myName =
+        profile?.full_name ||
+        `${profile?.user?.first_name || user?.first_name || ''} ${profile?.user?.last_name || user?.last_name || ''}`.trim() ||
+        localStorage.getItem('maytri_profile_name') ||
+        localStorage.getItem('maytri_last_user_name') ||
+        (isCpHead ? 'POKALA REDDY' : 'Channel Partner')
+      const myCode =
+        profile?.partner_code ||
+        localStorage.getItem('maytri_profile_code') ||
+        (isCpHead ? 'MAYTRIA02' : 'CP-101')
+      const myEmail = profile?.user?.email || user?.email || profile?.email || ''
+
       let builtNodes: PartnerNode[] = []
 
-      // 1. Try mapping from getPartnerTree() if returned by backend
-      if (treeRes && treeRes.ok && treeRes.data) {
-        const raw = treeRes.data.data || treeRes.data.items || treeRes.data
-        if (Array.isArray(raw) && raw.length > 0) {
-          builtNodes = raw.map((item: any, idx: number) => ({
-            id: item.id || idx + 1,
-            code: item.partner_code || item.code || `MAYTRIA0${idx + 1}`,
-            name:
-              item.full_name ||
-              item.name ||
-              `${item.first_name || ''} ${item.last_name || ''}`.trim() ||
-              'Partner',
-            role: item.role || item.partner_type || 'CP_HEAD',
-            email: item.user?.email || item.email || '',
-            teamCount: item.team_count || (item.children ? item.children.length : 0),
-            children: (item.children || []).map((c: any, cIdx: number) => ({
-              id: c.id || cIdx + 101,
-              code: c.partner_code || c.code || `MAYTRIA-SUB-${cIdx + 1}`,
-              name:
-                c.full_name ||
-                c.name ||
-                `${c.first_name || ''} ${c.last_name || ''}`.trim() ||
-                'Channel Partner',
-              role: c.role || c.partner_type || 'CHANNEL_PARTNER',
-              email: c.user?.email || c.email || '',
-              teamCount: c.team_count || 0,
-              children: [],
-            })),
-          }))
+      if (isCpHead) {
+        // ==========================================
+        // 1. CP HEAD LOGIN: Full Tree & Approved Downlines
+        // ==========================================
+        if (treeRes && treeRes.ok && treeRes.data) {
+          const raw = treeRes.data.data || treeRes.data.items || treeRes.data
+          if (Array.isArray(raw) && raw.length > 0) {
+            builtNodes = raw
+              .filter((item: any) => isApprovedAccount(item))
+              .map((item: any, idx: number) => {
+                const approvedChildren = (item.children || [])
+                  .filter((c: any) => isApprovedAccount(c))
+                  .map((c: any, cIdx: number) => ({
+                    id: c.id || cIdx + 101,
+                    code: c.partner_code || c.code || `MAYTRIA-SUB-${cIdx + 1}`,
+                    name:
+                      c.full_name ||
+                      c.name ||
+                      `${c.first_name || ''} ${c.last_name || ''}`.trim() ||
+                      'Channel Partner',
+                    role: c.role || c.partner_type || 'CHANNEL_PARTNER',
+                    email: c.user?.email || c.email || '',
+                    teamCount: c.team_count || 0,
+                    children: [],
+                  }))
+
+                return {
+                  id: item.id || idx + 1,
+                  code: item.partner_code || item.code || `MAYTRIA0${idx + 1}`,
+                  name:
+                    item.full_name ||
+                    item.name ||
+                    `${item.first_name || ''} ${item.last_name || ''}`.trim() ||
+                    'CP Head',
+                  role: item.role || item.partner_type || 'CP_HEAD',
+                  email: item.user?.email || item.email || '',
+                  teamCount: approvedChildren.length,
+                  children: approvedChildren,
+                }
+              })
+          }
         }
-      }
 
-      // 2. Build live tree connecting CP Head and Channel Partners if tree endpoint is restricted
-      if (builtNodes.length === 0) {
-        const profile = profileRes?.ok
-          ? profileRes.data?.data || profileRes.data?.profile || profileRes.data
-          : null
-        const teamData = teamRes?.ok ? teamRes.data?.data || teamRes.data : null
+        if (builtNodes.length === 0) {
+          const teamData = teamRes?.ok ? teamRes.data?.data || teamRes.data : null
+          const rawTeam =
+            teamData?.team ||
+            teamData?.items ||
+            teamData?.members ||
+            (Array.isArray(teamData) ? teamData : [])
 
-        const isCpHead = profile?.partner_type === 'CP_HEAD'
-        const superior = profile?.superior_info || profile?.superior_code
+          const approvedMembers = (Array.isArray(rawTeam) ? rawTeam : []).filter((m: any) =>
+            isApprovedAccount(m)
+          )
 
-        if (isCpHead) {
-          // Logged in as CP Head: Root node is CP Head, children are Channel Partners
-          const headName =
-            profile?.full_name ||
-            `${profile?.user?.first_name || ''} ${profile?.user?.last_name || ''}`.trim() ||
-            'POKALA REDDY'
-          const headCode = profile?.partner_code || 'MAYTRIA02'
-          const headEmail = profile?.user?.email || ''
-          const teamMembers: any[] = teamData?.team || teamData?.members || []
-
-          const childrenNodes: PartnerNode[] = teamMembers.map((m: any, idx: number) => ({
+          const childrenNodes: PartnerNode[] = approvedMembers.map((m: any, idx: number) => ({
             id: m.id || idx + 10,
             code: m.partner_code || m.code || `CP-${m.id || idx + 101}`,
             name:
@@ -243,7 +293,7 @@ export const NetworkTreeTab: React.FC = () => {
               `${m.first_name || ''} ${m.last_name || ''}`.trim() ||
               'Channel Partner',
             role: 'CHANNEL_PARTNER',
-            email: m.email || '',
+            email: m.email || m.user?.email || '',
             teamCount: 0,
             children: [],
           }))
@@ -251,57 +301,87 @@ export const NetworkTreeTab: React.FC = () => {
           builtNodes = [
             {
               id: profile?.id || 'head-1',
-              code: headCode,
-              name: headName,
+              code: myCode,
+              name: myName,
               role: 'CP_HEAD',
-              email: headEmail,
+              email: myEmail,
               teamCount: childrenNodes.length,
-              children: childrenNodes.length > 0 ? childrenNodes : DEFAULT_HIERARCHY_DATA[0].children,
-            },
-          ]
-        } else if (superior || profile) {
-          // Logged in as Channel Partner: Parent node is CP Head, child node is Channel Partner
-          const headName = superior?.full_name || superior?.name || 'POKALA REDDY'
-          const headCode =
-            superior?.partner_code || superior?.code || profile?.superior_code || 'MAYTRIA02'
-          const myName =
-            profile?.full_name ||
-            `${profile?.user?.first_name || ''} ${profile?.user?.last_name || ''}`.trim() ||
-            'Channel Partner'
-          const myCode = profile?.partner_code || 'CP-MEMBER'
-
-          builtNodes = [
-            {
-              id: superior?.id || 'head-sup',
-              code: headCode,
-              name: headName,
-              role: 'CP_HEAD',
-              email: superior?.email || 'support@maytrigroup.in',
-              teamCount: 1,
-              children: [
-                {
-                  id: profile?.id || 'cp-1',
-                  code: myCode,
-                  name: myName,
-                  role: 'CHANNEL_PARTNER',
-                  email: profile?.user?.email || '',
-                  teamCount: 0,
-                  children: [],
-                },
-              ],
+              children: childrenNodes.length > 0 ? childrenNodes : DEFAULT_CP_HEAD_TREE[0].children,
             },
           ]
         }
+      } else {
+        // ==========================================
+        // 2. CHANNEL PARTNER LOGIN: Show ONLY Channel Partner details (NO CP Head data)
+        // ==========================================
+        const isApproved = isApprovedAccount(profile) || profile?.is_approved === true || profile?.is_active !== false
+
+        if (isApproved) {
+          let cpChildren: PartnerNode[] = []
+
+          if (treeRes && treeRes.ok && treeRes.data) {
+            const treeData = treeRes.data.data || treeRes.data.tree || treeRes.data.items || treeRes.data
+            const treeList = Array.isArray(treeData) ? treeData : [treeData]
+
+            const findPartnerNode = (nodes: any[]): any => {
+              for (const n of nodes) {
+                if (!n) continue
+                if (
+                  n.partner_code === myCode ||
+                  n.code === myCode ||
+                  n.id === profile?.id ||
+                  String(n.full_name || n.name || '').toLowerCase() === myName.toLowerCase()
+                ) {
+                  return n
+                }
+                if (n.children && Array.isArray(n.children)) {
+                  const found = findPartnerNode(n.children)
+                  if (found) return found
+                }
+              }
+              return null
+            }
+
+            const partnerTree = findPartnerNode(treeList)
+            if (partnerTree && partnerTree.children && Array.isArray(partnerTree.children)) {
+              cpChildren = partnerTree.children
+                .filter((c: any) => isApprovedAccount(c))
+                .map((c: any, cIdx: number) => ({
+                  id: c.id || `cp-sub-${cIdx + 1}`,
+                  code: c.partner_code || c.code || `CP-${cIdx + 101}`,
+                  name:
+                    c.full_name ||
+                    c.name ||
+                    `${c.first_name || ''} ${c.last_name || ''}`.trim() ||
+                    'Channel Partner',
+                  role: 'CHANNEL_PARTNER',
+                  email: c.user?.email || c.email || '',
+                  teamCount: c.children ? c.children.length : 0,
+                  children: [],
+                }))
+            }
+          }
+
+          builtNodes = [
+            {
+              id: profile?.id || 'cp-self',
+              code: myCode,
+              name: myName,
+              role: 'CHANNEL_PARTNER',
+              email: myEmail,
+              teamCount: cpChildren.length,
+              children: cpChildren,
+            },
+          ]
+        } else {
+          builtNodes = []
+        }
       }
 
-      if (builtNodes.length > 0) {
-        setPartnerNodes(builtNodes)
-      } else {
-        setPartnerNodes(DEFAULT_HIERARCHY_DATA)
-      }
+      setPartnerNodes(builtNodes)
     } catch (err) {
-      console.warn('Failed to load live tree:', err)
-      setPartnerNodes(DEFAULT_HIERARCHY_DATA)
+      console.warn('Failed to load tree:', err)
+      setPartnerNodes([])
     } finally {
       setLoading(false)
     }
@@ -334,6 +414,10 @@ export const NetworkTreeTab: React.FC = () => {
         return null
       })
       .filter(Boolean) as PartnerNode[]
+  }
+
+  if (loading) {
+    return <NetworkTreeSkeleton />
   }
 
   const filteredNodes = filterTreeNodes(partnerNodes, searchQuery)
@@ -405,7 +489,7 @@ export const NetworkTreeTab: React.FC = () => {
             <div className="h-12 w-12 rounded-2xl bg-slate-50 border border-slate-200 text-slate-400 flex items-center justify-center mx-auto">
               <GitFork className="h-6 w-6" />
             </div>
-            <p className="text-sm font-bold text-slate-900">No partner hierarchy found</p>
+            <p className="text-sm font-bold text-slate-900">No approved partner hierarchy found</p>
           </div>
         ) : (
           <div className="overflow-x-auto pb-8 pt-4">

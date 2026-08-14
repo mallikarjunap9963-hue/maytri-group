@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { Lead, SiteVisit, Project } from '@/data/appData'
 import { ApiService } from '@/services/apiService'
+import { toast } from '@/components/common/ToastNotification'
 import { Calendar, Car } from 'lucide-react'
 
 interface ScheduleVisitModalProps {
@@ -81,6 +82,11 @@ export const ScheduleVisitModal: React.FC<ScheduleVisitModalProps> = ({
       cabRequired,
       notes: notes || (cabRequired ? 'Chauffeur cab pickup requested.' : 'Self driving to site location.'),
     }
+
+    toast.success(
+      'Site Visit Scheduled!',
+      `Site walkthrough for ${leadName} at ${project || 'Maytri property'} booked on ${date} (${time}).`
+    )
 
     onScheduleVisit(newVisit)
     onClose()

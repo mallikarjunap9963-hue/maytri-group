@@ -10,13 +10,13 @@ import { LeadsPipelineTab } from '@/components/crm/LeadsPipelineTab'
 import { InventoryTab } from '@/components/crm/InventoryTab'
 import { SiteVisitsTab } from '@/components/crm/SiteVisitsTab'
 import { BookingsTab } from '@/components/crm/BookingsTab'
-import { AnalyticsTab } from '@/components/crm/AnalyticsTab'
 import { MyTeamTab } from '@/components/crm/MyTeamTab'
 import { NetworkTreeTab } from '@/components/crm/NetworkTreeTab'
 import { AddLeadModal } from '@/components/modals/AddLeadModal'
 import { ScheduleVisitModal } from '@/components/modals/ScheduleVisitModal'
 import { AuthPage } from '@/components/auth/AuthPage'
 import { WelcomeKycPage } from '@/components/kyc/WelcomeKycPage'
+import { ToastContainer, toast } from '@/components/common/ToastNotification'
 import type { Lead, SiteVisit } from '@/data/appData'
 import { MOCK_SITE_VISITS } from '@/data/appData'
 import { ApiService, AuthToken } from '@/services/apiService'
@@ -39,7 +39,7 @@ export function App() {
     return null
   })
   // App View State: 'kyc' (Welcome onboarding page) or 'dashboard' (Full workspace)
-  const [appView, setAppView] = useState<'kyc' | 'dashboard'>('kyc')
+  const [appView, setAppView] = useState<'kyc' | 'dashboard'>('dashboard')
 
   // Theme & Navigation State (Default to Light White background)
   const [darkMode, setDarkMode] = useState<boolean>(false)
@@ -53,9 +53,6 @@ export function App() {
   const [isScheduleVisitOpen, setIsScheduleVisitOpen] = useState<boolean>(false)
   const [targetLeadForVisit, setTargetLeadForVisit] = useState<Lead | null>(null)
   const [refreshKey, setRefreshKey] = useState<number>(0)
-
-  // Notification Toast state
-  const [toastMessage, setToastMessage] = useState<string | null>(null)
 
   // Session restore & verification on mount
   useEffect(() => {
@@ -103,10 +100,7 @@ export function App() {
   }, [darkMode])
 
   const showToast = (msg: string) => {
-    setToastMessage(msg)
-    setTimeout(() => {
-      setToastMessage(null)
-    }, 4000)
+    toast.success(msg)
   }
 
   const handleLoginSuccess = (
@@ -164,29 +158,31 @@ export function App() {
 
   // If not authenticated, render Login / Register Page with React Hook Form & Zod
   if (!isAuthenticated) {
-    return <AuthPage onLoginSuccess={handleLoginSuccess} />
+    return (
+      <>
+        <ToastContainer />
+        <AuthPage onLoginSuccess={handleLoginSuccess} />
+      </>
+    )
   }
 
   // If authenticated and appView is 'kyc', render Welcome & KYC Onboarding Page
   if (appView === 'kyc') {
     return (
-      <WelcomeKycPage
-        currentUser={currentUser}
-        onLogout={handleLogout}
-        onNavigateToDashboard={() => setAppView('dashboard')}
-      />
+      <>
+        <ToastContainer />
+        <WelcomeKycPage
+          currentUser={currentUser}
+          onLogout={handleLogout}
+          onNavigateToDashboard={() => setAppView('dashboard')}
+        />
+      </>
     )
   }
 
   return (
     <div className="min-h-screen bg-white text-slate-900 flex flex-col font-sans transition-colors selection:bg-[#2a94b5] selection:text-white">
-      {/* Top Notification Toast */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl border border-[#2a94b5]/40 bg-slate-900 px-4 py-3 text-xs font-bold text-white shadow-2xl animate-in slide-in-from-bottom-5">
-          <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
+      <ToastContainer />
 
       {/* Header Bar */}
       <Header
@@ -213,7 +209,12 @@ export function App() {
         {/* Sidebar Navigation */}
         <Sidebar
           activeTab={activeTab}
-          setActiveTab={setActiveTab}
+          setActiveTab={(tab) => {
+            if (tab === 'leads') {
+              setSelectedProject('ALL')
+            }
+            setActiveTab(tab)
+          }}
           unreadVisitsCount={MOCK_SITE_VISITS.length}
           activeLeadsCount={0}
         />
@@ -222,7 +223,14 @@ export function App() {
         <main className="flex-1 overflow-y-auto p-4 md:p-6 space-y-5 bg-white min-w-0">
           {activeTab === 'overview' && (
             <OverviewTab
-              onNavigateTab={(tab) => setActiveTab(tab)}
+              onNavigateTab={(tab, project) => {
+                if (project) {
+                  setSelectedProject(project)
+                } else {
+                  setSelectedProject('ALL')
+                }
+                setActiveTab(tab)
+              }}
               onOpenAddLead={handleOpenAddLead}
               onOpenScheduleVisit={() => {
                 setTargetLeadForVisit(null)
@@ -239,9 +247,16 @@ export function App() {
 
           {activeTab === 'leads' && (
             <LeadsPipelineTab
+              selectedProject={selectedProject}
               refreshKey={refreshKey}
-              onNavigateToDashboard={() => setActiveTab('overview')}
-              onOpenAddLead={() => handleOpenAddLead()}
+              onNavigateToDashboard={() => {
+                setSelectedProject('ALL')
+                setActiveTab('overview')
+              }}
+              onClearProjectFilter={() => {
+                setSelectedProject('ALL')
+              }}
+              onOpenAddLead={(projName) => handleOpenAddLead(projName)}
               onScheduleVisitForLead={(lead) => {
                 setTargetLeadForVisit(lead)
                 setIsScheduleVisitOpen(true)

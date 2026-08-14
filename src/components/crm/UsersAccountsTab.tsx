@@ -15,8 +15,8 @@ import {
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-
 import { ApiService } from '@/services/apiService'
+import { TableDataSkeleton } from '@/components/common/Skeletons'
 
 export interface UserAccount {
   id: string
@@ -38,8 +38,19 @@ export const UsersAccountsTab: React.FC = () => {
       setLoading(true)
       try {
         const res = await ApiService.getMyTeam()
-        if (res.ok && Array.isArray(res.data) && res.data.length > 0) {
-          const mapped: UserAccount[] = res.data.map((p: any, idx: number) => ({
+        const rawItems = Array.isArray(res.data) ? res.data : (res.data?.items || res.data?.data || [])
+        
+        const isApprovedAccount = (p: any): boolean => {
+          if (!p) return false
+          if (p.is_approved === true) return true
+          const raw = String(p.status || p.kyc_status || '').toUpperCase().trim()
+          return raw === 'APPROVED' || raw === 'ACTIVE' || raw === 'CONFIRMED' || raw.includes('APPROV') || p.user?.is_approved === true
+        }
+
+        const approvedList = (Array.isArray(rawItems) ? rawItems : []).filter(isApprovedAccount)
+
+        if (approvedList.length > 0) {
+          const mapped: UserAccount[] = approvedList.map((p: any, idx: number) => ({
             id: String(p.id || `usr-${idx + 1}`),
             name: p.user?.first_name ? `${p.user.first_name} ${p.user.last_name || ''}`.trim() : (p.company_name || `Partner #${p.id}`),
             email: p.user?.email || '-',
@@ -47,7 +58,7 @@ export const UsersAccountsTab: React.FC = () => {
             sellDoLeadId: p.superior_code || '-',
             payment: 'No',
             role: p.partner_type || 'Channel Partner',
-            status: p.is_approved ? 'Confirmed' : 'Pending',
+            status: 'Confirmed',
           }))
           setUsers(mapped)
         } else {
@@ -76,6 +87,10 @@ export const UsersAccountsTab: React.FC = () => {
         prev.map((u) => (u.id === user.id ? { ...u, name: newName.trim() } : u))
       )
     }
+  }
+
+  if (loading) {
+    return <TableDataSkeleton rows={6} columns={6} />
   }
 
   return (

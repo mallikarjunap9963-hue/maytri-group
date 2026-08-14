@@ -30,6 +30,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog'
 import { ApiService } from '@/services/apiService'
+import { TableDataSkeleton } from '@/components/common/Skeletons'
 
 export interface ChannelPartner {
   id: string
@@ -76,8 +77,19 @@ export const ChannelPartnersTab: React.FC = () => {
       setLoading(true)
       try {
         const res = await ApiService.getMyTeam()
-        if (res.ok && res.data && Array.isArray(res.data) && res.data.length > 0) {
-          const mapped: ChannelPartner[] = res.data.map((p: any, idx: number) => ({
+        const rawItems = Array.isArray(res.data) ? res.data : (res.data?.items || res.data?.data || [])
+
+        const isApprovedAccount = (p: any): boolean => {
+          if (!p) return false
+          if (p.is_approved === true) return true
+          const raw = String(p.status || p.kyc_status || '').toUpperCase().trim()
+          return raw === 'APPROVED' || raw === 'ACTIVE' || raw === 'CONFIRMED' || raw.includes('APPROV') || p.user?.is_approved === true
+        }
+
+        const approvedList = (Array.isArray(rawItems) ? rawItems : []).filter(isApprovedAccount)
+
+        if (approvedList.length > 0) {
+          const mapped: ChannelPartner[] = approvedList.map((p: any, idx: number) => ({
             id: String(p.id || `cp-${idx + 1}`),
             name: p.company_name || p.user?.first_name ? `${p.user.first_name} ${p.user.last_name || ''}` : `Partner #${p.id}`,
             vendorCode: p.superior_code || `MAYTRI${1000 + idx}`,
@@ -85,7 +97,7 @@ export const ChannelPartnersTab: React.FC = () => {
             phone: p.user?.mobile || '+91 98765 43210',
             reraRegNo: p.pan_number || '-',
             city: p.city || 'Hyderabad',
-            status: p.is_approved ? 'Active' : 'Pending',
+            status: 'Active',
             associatedUser: p.user?.first_name ? `${p.user.first_name} ${p.user.last_name}` : 'Maytri Sales Admin',
           }))
           setPartners(mapped)
@@ -182,6 +194,10 @@ export const ChannelPartnersTab: React.FC = () => {
     } finally {
       setKycLoading(false)
     }
+  }
+
+  if (loading) {
+    return <TableDataSkeleton rows={6} columns={6} />
   }
 
   return (

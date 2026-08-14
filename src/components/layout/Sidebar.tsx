@@ -38,6 +38,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       badge: null,
     },
     {
+      id: 'leads' as TabType,
+      label: 'Leads',
+      icon: Users,
+      badge: null,
+    },
+    {
       id: 'team' as TabType,
       label: 'My Team',
       icon: Users,

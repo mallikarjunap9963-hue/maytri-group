@@ -8,13 +8,14 @@ import type {
 
 const RAW_ENV_URL = (import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || '').trim()
 
-export const API_BASE_URL = RAW_ENV_URL || 'https://maytri-channel-partner-backend.onrender.com'
+export const API_BASE_URL = RAW_ENV_URL || ''
+export const BACKEND_MEDIA_HOST = RAW_ENV_URL || 'https://maytri-channel-partner-backend.onrender.com'
 
 // Helper to build absolute media URLs for backend relative file paths (e.g. /media/...)
 export function getFullMediaUrl(path: string | null | undefined): string {
   if (!path) return ''
   if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('blob:')) return path
-  const base = (API_BASE_URL || 'https://maytri-channel-partner-backend.onrender.com')
+  const base = (BACKEND_MEDIA_HOST || 'https://maytri-channel-partner-backend.onrender.com')
     .replace(/\/api\/?$/, '')
     .replace(/\/+$/, '')
   const cleanPath = path.startsWith('/') ? path : `/${path}`
@@ -141,7 +142,7 @@ async function apiFetch<T = any>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<{ ok: boolean; data?: T; status: number; message?: string; errors?: any }> {
-  const base = (API_BASE_URL || 'https://maytri-channel-partner-backend.onrender.com').replace(/\/+$/, '')
+  const base = (API_BASE_URL || '').replace(/\/+$/, '')
   let cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`
   if (!cleanEndpoint.startsWith('/api/') && cleanEndpoint !== '/api') {
     cleanEndpoint = `/api${cleanEndpoint}`
@@ -523,9 +524,9 @@ export const ApiService = {
           media:
             p.media && Array.isArray(p.media)
               ? p.media.map((m) => ({
-                  ...m,
-                  file_url: getFullMediaUrl(m.file_url),
-                }))
+                ...m,
+                file_url: getFullMediaUrl(m.file_url),
+              }))
               : [],
           createdAt: p.created_at,
           updatedAt: p.updated_at,

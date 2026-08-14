@@ -11,6 +11,9 @@ import {
   CheckCircle2,
   X,
   RefreshCw,
+  Building2,
+  Layers,
+  Filter,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -26,13 +29,16 @@ import { Input } from '@/components/ui/input'
 import type { Lead } from '@/data/appData'
 import { ApiService } from '@/services/apiService'
 import { MiniLoader } from '@/components/common/MiniLoader'
+import { LeadsTableSkeleton } from '@/components/common/Skeletons'
 import { LeadDetailPage } from '@/components/crm/LeadDetailPage'
+import { toast } from '@/components/common/ToastNotification'
 import { cn } from '@/lib/utils'
 
 interface LeadsPipelineTabProps {
   searchQuery?: string
   selectedProject?: string
-  onOpenAddLead?: () => void
+  onClearProjectFilter?: () => void
+  onOpenAddLead?: (projectName?: string) => void
   onScheduleVisitForLead?: (lead: Lead) => void
   onNavigateToDashboard?: () => void
   refreshKey?: number
@@ -55,6 +61,10 @@ const STAGE_CONFIG: Record<
     label: 'New',
     badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   },
+  'New Inquiry': {
+    label: 'New',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  },
   Contacted: {
     label: 'Contacted',
     badgeClass: 'bg-cyan-50 text-cyan-700 border-cyan-200',
@@ -63,12 +73,28 @@ const STAGE_CONFIG: Record<
     label: 'Follow Up',
     badgeClass: 'bg-purple-50 text-purple-700 border-purple-200',
   },
+  'Site Visit Scheduled': {
+    label: 'Site Visit',
+    badgeClass: 'bg-purple-50 text-purple-700 border-purple-200',
+  },
   Interested: {
     label: 'Interested',
     badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
   },
+  'Token / Negotiation': {
+    label: 'Negotiation',
+    badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
+  },
+  'Loan Processing': {
+    label: 'Loan Processing',
+    badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  },
   Converted: {
     label: 'Converted',
+    badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+  },
+  Booked: {
+    label: 'Booked',
     badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300',
   },
   Lost: {
@@ -77,9 +103,23 @@ const STAGE_CONFIG: Record<
   },
 }
 
+// Strict helper to match lead with project
+const isLeadMatchingProject = (lead: Lead, projectFilterName: string): boolean => {
+  if (!lead || !projectFilterName || projectFilterName === 'ALL') return true
+  const target = projectFilterName.toLowerCase().trim()
+  const leadProj = (lead.project || (lead as any).project_name || '').toLowerCase().trim()
+  if (leadProj) {
+    if (leadProj === target || leadProj.includes(target) || target.includes(leadProj)) {
+      return true
+    }
+  }
+  return false
+}
+
 export const LeadsPipelineTab: React.FC<LeadsPipelineTabProps> = ({
   searchQuery: externalSearch = '',
   selectedProject = 'ALL',
+  onClearProjectFilter,
   onOpenAddLead,
   onScheduleVisitForLead,
   onNavigateToDashboard,
@@ -90,7 +130,7 @@ export const LeadsPipelineTab: React.FC<LeadsPipelineTabProps> = ({
   const [stageFilter, setStageFilter] = useState<string>('ALL')
   const [internalSearch, setInternalSearch] = useState<string>('')
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null)
-  const [currentPage, setCurrentPage] = useState(1)
+  const [currentPage, setCurrentPage] = useState<number>(1)
   const pageSize = 10
 
   // Edit Lead Modal State
@@ -102,25 +142,28 @@ export const LeadsPipelineTab: React.FC<LeadsPipelineTabProps> = ({
   const [editNotes, setEditNotes] = useState<string>('')
   const [isSavingEdit, setIsSavingEdit] = useState<boolean>(false)
 
+  const isIndividualProjectMode = Boolean(selectedProject && selectedProject !== 'ALL')
+
+  const fetchLeadsData = async () => {
+    setLoading(true)
+    try {
+      const leadsData = await ApiService.getLeads().catch(() => [])
+      setLeads(leadsData || [])
+    } catch (err) {
+      console.warn('Error loading leads from backend:', err)
+      setLeads([])
+    } finally {
+      setLoading(false)
+    }
+  }
+
   useEffect(() => {
-    let isMounted = true
-    async function fetchLeadsData() {
-      setLoading(true)
-      const data = await ApiService.getLeads()
-      if (isMounted) {
-        setLeads(data)
-        setLoading(false)
-      }
-    }
     fetchLeadsData()
-    return () => {
-      isMounted = false
-    }
   }, [refreshKey])
 
   const effectiveSearch = (externalSearch || internalSearch).toLowerCase().trim()
 
-  // Filter and deduplicate leads by search query, project, and status
+  // Filter leads: Strictly by selected project (if in individual mode) and search & status
   const filteredLeads = React.useMemo(() => {
     const seen = new Set<string>()
     return leads
@@ -132,21 +175,27 @@ export const LeadsPipelineTab: React.FC<LeadsPipelineTabProps> = ({
         return true
       })
       .filter((lead) => {
+        // Project matching: If individual project mode, show ONLY this project's leads
+        const matchesProject = isIndividualProjectMode
+          ? isLeadMatchingProject(lead, selectedProject)
+          : true
+
+        // Stage matching
+        const matchesStage = stageFilter === 'ALL' || lead.stage === stageFilter
+
+        // Search matching
         const matchesSearch =
           !effectiveSearch ||
           lead.name.toLowerCase().includes(effectiveSearch) ||
           lead.phone.includes(effectiveSearch) ||
           lead.email.toLowerCase().includes(effectiveSearch) ||
           lead.id.toLowerCase().includes(effectiveSearch) ||
-          lead.project.toLowerCase().includes(effectiveSearch) ||
+          (lead.project && lead.project.toLowerCase().includes(effectiveSearch)) ||
           (lead.requirement && lead.requirement.toLowerCase().includes(effectiveSearch))
 
-        const matchesProject = selectedProject === 'ALL' || lead.project === selectedProject
-        const matchesStage = stageFilter === 'ALL' || lead.stage === stageFilter
-
-        return matchesSearch && matchesProject && matchesStage
+        return matchesProject && matchesStage && matchesSearch
       })
-  }, [leads, effectiveSearch, selectedProject, stageFilter])
+  }, [leads, effectiveSearch, selectedProject, isIndividualProjectMode, stageFilter])
 
   const totalPages = Math.ceil(filteredLeads.length / pageSize) || 1
   const paginatedLeads = filteredLeads.slice((currentPage - 1) * pageSize, currentPage * pageSize)
@@ -178,6 +227,7 @@ export const LeadsPipelineTab: React.FC<LeadsPipelineTabProps> = ({
     if (numericId && !isNaN(numericId)) {
       try {
         await ApiService.updateLead(numericId, { status: newStage })
+        toast.success('Stage Updated', `Lead moved to "${newStage}".`)
       } catch (err) {
         console.warn('Failed to sync lead stage to backend:', err)
       }
@@ -241,16 +291,18 @@ export const LeadsPipelineTab: React.FC<LeadsPipelineTabProps> = ({
         )
       }
 
+      toast.success('Lead Updated Successfully!', `Saved details for ${editName}.`)
       setEditingLead(null)
     } catch (err) {
       console.warn('Failed to update lead:', err)
+      toast.error('Update Failed', 'Could not save lead changes. Please try again.')
     } finally {
       setIsSavingEdit(false)
     }
   }
 
   if (loading) {
-    return <MiniLoader />
+    return <LeadsTableSkeleton />
   }
 
   // Render Full Page Lead Details View if a lead is selected
@@ -272,7 +324,7 @@ export const LeadsPipelineTab: React.FC<LeadsPipelineTabProps> = ({
     <div className="space-y-4 font-sans text-slate-800 animate-in fade-in duration-200">
       {/* INTEGRATED CLEAN TOOLBAR */}
       <div className="bg-white p-3.5 px-4 rounded-2xl border border-slate-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        {/* Left Side: Back to Dashboard & Search Bar */}
+        {/* Left Side: Navigation & Mode Indicator */}
         <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
           {onNavigateToDashboard && (
             <Button
@@ -286,6 +338,28 @@ export const LeadsPipelineTab: React.FC<LeadsPipelineTabProps> = ({
             </Button>
           )}
 
+          {/* If viewing individual project leads, show project badge with View All button */}
+          {isIndividualProjectMode ? (
+            <div className="flex items-center gap-2 bg-[#0092b3]/10 text-[#0092b3] px-3 py-1.5 rounded-xl border border-[#0092b3]/20">
+              <Building2 className="h-4 w-4" />
+              <span className="text-xs font-black">{selectedProject} Leads</span>
+              {onClearProjectFilter && (
+                <button
+                  onClick={onClearProjectFilter}
+                  className="ml-1 text-[11px] font-bold underline hover:text-[#007d99] cursor-pointer"
+                  title="Show all project leads"
+                >
+                  View All
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 text-slate-700 text-xs font-extrabold px-2">
+              <Layers className="h-4 w-4 text-[#0092b3]" />
+              <span>All Projects Pipeline</span>
+            </div>
+          )}
+
           {/* Search Bar */}
           <div className="relative w-full sm:w-72">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
@@ -293,7 +367,7 @@ export const LeadsPipelineTab: React.FC<LeadsPipelineTabProps> = ({
               type="text"
               value={internalSearch}
               onChange={(e) => setInternalSearch(e.target.value)}
-              placeholder="Search leads by name, phone, project..."
+              placeholder={isIndividualProjectMode ? `Search ${selectedProject} leads...` : 'Search all leads...'}
               className="w-full h-9 pl-9 pr-8 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#0092b3] focus:bg-white"
             />
             {internalSearch && (
@@ -307,58 +381,60 @@ export const LeadsPipelineTab: React.FC<LeadsPipelineTabProps> = ({
           </div>
         </div>
 
+        {/* Right Side: Status Filter, Refresh & Add Lead */}
         <div className="flex flex-wrap items-center gap-2.5 justify-between sm:justify-end">
           {/* Status Filter */}
           <select
             value={stageFilter}
             onChange={(e) => setStageFilter(e.target.value)}
-            className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 focus:outline-none focus:ring-1 focus:ring-[#0092b3] cursor-pointer"
+            className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 focus:outline-none focus:ring-1 focus:ring-[#0092b3] cursor-pointer shadow-2xs"
           >
-            <option value="ALL">All Status ({leads.length})</option>
-            {STAGES.map((s) => (
-              <option key={s} value={s}>
-                {s} ({leads.filter((l) => l.stage === s).length})
-              </option>
-            ))}
+            <option value="ALL">All Status ({filteredLeads.length})</option>
+            {STAGES.map((s) => {
+              const count = leads.filter(
+                (l) =>
+                  (isIndividualProjectMode ? isLeadMatchingProject(l, selectedProject) : true) &&
+                  l.stage === s
+              ).length
+              return (
+                <option key={s} value={s}>
+                  {s} ({count})
+                </option>
+              )
+            })}
           </select>
 
-          {/* Add Prospective Buyer */}
-          {onOpenAddLead && (
-            <Button
-              onClick={onOpenAddLead}
-              className="h-9 px-3.5 bg-[#0092b3] hover:bg-[#007d99] text-white font-extrabold text-xs gap-1.5 rounded-xl shadow-2xs cursor-pointer"
-            >
-              <Plus className="h-4 w-4" />
-              <span>Add Prospective Buyer</span>
-            </Button>
-          )}
+          {/* Refresh Button */}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={fetchLeadsData}
+            className="h-9 px-3 border-slate-200 text-slate-700 hover:bg-slate-50 font-bold text-xs gap-1.5 rounded-xl cursor-pointer shadow-2xs"
+          >
+            <RefreshCw className="h-3.5 w-3.5 text-[#0092b3]" />
+            <span>Refresh</span>
+          </Button>
         </div>
       </div>
 
-      {/* EXACT DARK TABLE VIEW AS REQUESTED */}
+      {/* LEADS TABLE */}
       {filteredLeads.length === 0 ? (
         <Card className="border border-slate-200 shadow-2xs bg-white rounded-2xl p-12 text-center space-y-3">
           <div className="h-12 w-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
             <Users className="h-6 w-6" />
           </div>
           <div className="space-y-1">
-            <h3 className="text-sm font-bold text-slate-900">No Prospective Buyer Leads Found</h3>
+            <h3 className="text-sm font-bold text-slate-900">
+              {isIndividualProjectMode ? `No Leads for ${selectedProject}` : 'No Prospective Buyer Leads Found'}
+            </h3>
             <p className="text-xs text-slate-500 max-w-sm mx-auto font-medium">
               {effectiveSearch
                 ? 'No leads matched your search keyword.'
-                : 'Click "Add Prospective Buyer" to record a new buyer inquiry.'}
+                : isIndividualProjectMode
+                ? `No prospective leads have been assigned to ${selectedProject} yet.`
+                : 'No leads available across projects.'}
             </p>
           </div>
-          {onOpenAddLead && (
-            <Button
-              onClick={onOpenAddLead}
-              size="sm"
-              className="h-8.5 px-3.5 bg-[#0092b3] hover:bg-[#007d99] text-white font-bold text-xs gap-1.5 rounded-xl shadow-2xs cursor-pointer inline-flex mt-1"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>Add Prospective Buyer</span>
-            </Button>
-          )}
         </Card>
       ) : (
         <Card className="rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
@@ -378,25 +454,46 @@ export const LeadsPipelineTab: React.FC<LeadsPipelineTabProps> = ({
                 {paginatedLeads.map((lead) => {
                   const stageConfig = STAGE_CONFIG[lead.stage] || {
                     label: lead.stage || 'New',
-                    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                    badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
                   }
 
                   return (
                     <tr
                       key={lead.id}
-                      className="hover:bg-slate-50/80 transition-colors"
+                      className="hover:bg-[#0092b3]/5 transition-colors group"
                     >
                       {/* CUSTOMER INFO */}
                       <td className="py-4 px-6">
-                        <div>
-                          <p className="font-bold text-sm text-slate-900">{lead.name}</p>
-                          <p className="text-xs text-slate-500 font-medium mt-0.5">{lead.phone || '-'}</p>
+                        <div className="flex items-center gap-3">
+                          <div className="h-9 w-9 rounded-xl bg-[#0092b3]/10 text-[#0092b3] flex items-center justify-center font-black text-xs shrink-0">
+                            {lead.name
+                              .split(' ')
+                              .map((n) => n[0])
+                              .slice(0, 2)
+                              .join('')
+                              .toUpperCase()}
+                          </div>
+                          <div>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedLead(lead)}
+                              className="font-black text-slate-900 text-xs hover:text-[#0092b3] cursor-pointer text-left block"
+                            >
+                              {lead.name}
+                            </button>
+                            <p className="text-[11px] text-slate-500 font-medium">
+                              {lead.phone}
+                            </p>
+                          </div>
                         </div>
                       </td>
 
                       {/* PROJECT */}
-                      <td className="py-4 px-5 text-xs font-semibold text-slate-800">
-                        {lead.project || '-'}
+                      <td className="py-4 px-5">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-800 border border-slate-200/80">
+                          <Building2 className="h-3.5 w-3.5 text-[#0092b3]" />
+                          <span>{lead.project || 'Unassigned'}</span>
+                        </span>
                       </td>
 
                       {/* STATUS */}

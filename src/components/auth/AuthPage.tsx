@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ApiService } from '@/services/apiService'
+import { toast } from '@/components/common/ToastNotification'
 
 // Helper to extract only the clean, exact error message returned by backend
 function extractCleanBackendError(data: any, defaultMsg = 'An error occurred. Please check your inputs.'): string {
@@ -226,13 +227,16 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
         setCountdown(60)
         setCanResend(false)
         setOtpDigits(['', '', '', '', '', ''])
-        setAuthSuccess(res.data?.message || 'OTP sent successfully to your mobile!')
+        const successMsg = res.data?.message || 'OTP sent successfully to your mobile!'
+        setAuthSuccess(successMsg)
+        toast.info('OTP Sent', `A 6-digit verification code was sent to +91 ${cleanMobile}`)
         setTimeout(() => {
           otpInputRefs.current[0]?.focus()
         }, 150)
       } else {
         const errorMsg = extractCleanBackendError(res.data, 'Failed to send OTP. Please check mobile number.')
         setAuthError(errorMsg)
+        toast.error('Failed to Send OTP', errorMsg)
 
         // If backend rate limit active ("Please wait X seconds..."), reveal boxes and sync timer
         const match = errorMsg.match(/wait\s+(\d+)\s+seconds/i)
@@ -246,7 +250,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
         }
       }
     } catch (err: any) {
-      setAuthError(err?.message || 'Error connecting to OTP service')
+      const errText = err?.message || 'Error connecting to OTP service'
+      setAuthError(errText)
+      toast.error('Connection Error', errText)
     } finally {
       setOtpLoading(false)
     }
@@ -261,6 +267,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
     if (!canResend || otpLoading) return
     if (!cleanMobile || cleanMobile.length < 10) {
       setAuthError('Enter a valid 10-digit Indian mobile number.')
+      toast.warning('Invalid Mobile', 'Enter a valid 10-digit Indian mobile number.')
       return
     }
     setAuthError(null)
@@ -273,13 +280,16 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
         setCountdown(60)
         setCanResend(false)
         setOtpDigits(['', '', '', '', '', ''])
-        setAuthSuccess(res.data?.message || 'OTP resent successfully to your mobile!')
+        const msg = res.data?.message || 'OTP resent successfully to your mobile!'
+        setAuthSuccess(msg)
+        toast.info('OTP Resent', msg)
         setTimeout(() => {
           otpInputRefs.current[0]?.focus()
         }, 150)
       } else {
         const errorMsg = extractCleanBackendError(res.data, 'Failed to resend OTP.')
         setAuthError(errorMsg)
+        toast.error('Resend Failed', errorMsg)
 
         // If backend says "Please wait X seconds", sync the countdown timer
         const match = errorMsg.match(/wait\s+(\d+)\s+seconds/i)
@@ -292,7 +302,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
         }
       }
     } catch (err: any) {
-      setAuthError(err?.message || 'Error connecting to OTP service')
+      const errText = err?.message || 'Error connecting to OTP service'
+      setAuthError(errText)
+      toast.error('Connection Error', errText)
     } finally {
       setOtpLoading(false)
     }
@@ -372,12 +384,16 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
         setOtpVerified(true)
         setOtpSent(false)
         setAuthSuccess('Verified successfully.')
+        toast.success('Mobile Verified Successfully!', 'You can now complete your registration.')
       } else {
         const errorMsg = extractCleanBackendError(res.data, 'Invalid or expired OTP. Please try again.')
         setAuthError(errorMsg)
+        toast.error('Invalid OTP', errorMsg)
       }
     } catch (err: any) {
-      setAuthError(err?.message || 'Error verifying OTP')
+      const errText = err?.message || 'Error verifying OTP'
+      setAuthError(errText)
+      toast.error('Verification Error', errText)
     } finally {
       setOtpLoading(false)
     }
@@ -392,20 +408,27 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
     try {
       const res = await ApiService.login(data.email, data.password)
       if (res.ok && res.data) {
-        setAuthSuccess('Signed in successfully!')
-        const userName =
+        let userName =
           res.data.user?.first_name
             ? `${res.data.user.first_name} ${res.data.user.last_name || ''}`.trim()
-            : data.email.split('@')[0]
+            : ''
 
         const userRole = res.data.user?.role || 'Channel Partner'
         let targetView: 'kyc' | 'dashboard' = 'kyc'
 
-        // Check live partner profile to determine if KYC is approved
+        // Check live partner profile to determine actual full name and KYC status
         try {
           const profileRes = await ApiService.getPartnerProfile()
           if (profileRes.ok && profileRes.data) {
             const profile = profileRes.data?.data || profileRes.data?.profile || profileRes.data
+            const profileFullName =
+              profile?.full_name ||
+              profile?.name ||
+              (profile?.user?.first_name ? `${profile.user.first_name} ${profile.user.last_name || ''}`.trim() : '')
+            if (profileFullName) {
+              userName = profileFullName
+              localStorage.setItem('maytri_profile_name', profileFullName)
+            }
             const rawStatus = String(profile.kyc_status || profile.status || '').toUpperCase().trim()
             const isApproved = rawStatus === 'APPROVED' || profile.is_approved === true || rawStatus.includes('APPROV')
             targetView = isApproved ? 'dashboard' : 'kyc'
@@ -415,6 +438,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
         } catch {
           targetView = 'kyc'
         }
+
+        if (!userName) {
+          userName = localStorage.getItem('maytri_profile_name') || localStorage.getItem('maytri_last_user_name') || 'Partner'
+        }
+
+        toast.success('Signed in Successfully!', `Welcome back, ${userName}!`)
 
         setTimeout(() => {
           setIsLoading(false)
@@ -426,7 +455,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
             },
             targetView
           )
-        }, 400)
+        }, 350)
       } else {
         const fallbackMsg =
           res.status === 500
@@ -434,11 +463,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
             : res.message || 'Invalid email address or password.'
         const errorMsg = extractCleanBackendError(res.data, fallbackMsg)
         setAuthError(errorMsg)
+        toast.error('Login Failed', errorMsg)
         setIsLoading(false)
       }
     } catch (err: any) {
       setIsLoading(false)
-      setAuthError(err?.message || 'Backend connection error. Please try again.')
+      const errText = err?.message || 'Backend connection error. Please try again.'
+      setAuthError(errText)
+      toast.error('Connection Error', errText)
     }
   }
 
@@ -447,6 +479,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
     setIsLoading(true)
     setAuthError(null)
     setAuthSuccess('Logging in as Director...')
+    toast.success('Signed in as Director', 'Welcome to Maytri Group workspace.')
     setTimeout(() => {
       setIsLoading(false)
       onLoginSuccess({
@@ -460,7 +493,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
   // Handle Register Submit
   const onRegisterSubmit = async (data: RegisterFormValues) => {
     if (!otpVerified) {
-      setAuthError('Please verify your mobile number with OTP before completing registration.')
+      const err = 'Please verify your mobile number with OTP before completing registration.'
+      setAuthError(err)
+      toast.warning('OTP Required', err)
       return
     }
 
@@ -480,6 +515,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
       if (res.ok) {
         setIsLoading(false)
         setAuthSuccess('Account created successfully! Redirecting to KYC Verification...')
+        toast.success('Registration Successful!', 'Welcome to Maytri Group! Redirecting to KYC onboarding...')
 
         const userObj = res.data?.user || res.data?.data?.user
         const fullName = userObj
@@ -500,11 +536,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
         // Show ONLY the exact error message from the backend
         const errorMsg = extractCleanBackendError(res.data, 'Registration failed. Please check your inputs.')
         setAuthError(errorMsg)
+        toast.error('Registration Failed', errorMsg)
         setIsLoading(false)
       }
     } catch (err: any) {
       setIsLoading(false)
-      setAuthError(err?.message || 'Error submitting registration to backend.')
+      const errText = err?.message || 'Error submitting registration to backend.'
+      setAuthError(errText)
+      toast.error('Registration Error', errText)
     }
   }
 
@@ -643,38 +682,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
                     : 'Enter your registered email to reset'}
               </p>
             </div>
-
-            {/* Error Feedback Banner - Displays clean error message with dismiss button */}
-            {authError && (
-              <div className="flex items-center gap-2 p-2.5 rounded-xl bg-rose-500/25 border border-rose-400 text-white text-xs font-bold animate-in fade-in shadow-md">
-                <AlertCircle className="h-4 w-4 text-rose-300 shrink-0" />
-                <span className="flex-1 leading-snug break-words">{authError}</span>
-                <button
-                  type="button"
-                  onClick={() => setAuthError(null)}
-                  className="p-1 rounded-md text-white/70 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                  title="Clear error"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            )}
-
-            {/* Success Feedback Banner */}
-            {authSuccess && (
-              <div className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-500/25 border border-emerald-400 text-white text-xs font-bold animate-in fade-in shadow-md">
-                <CheckCircle2 className="h-4 w-4 text-emerald-300 shrink-0" />
-                <span className="flex-1 leading-snug">{authSuccess}</span>
-                <button
-                  type="button"
-                  onClick={() => setAuthSuccess(null)}
-                  className="p-1 rounded-md text-white/70 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                  title="Dismiss"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            )}
 
             {/* LOGIN FORM */}
             {authMode === 'login' && (

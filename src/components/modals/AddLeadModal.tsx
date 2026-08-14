@@ -17,6 +17,7 @@ import {
   FileText,
 } from 'lucide-react'
 import { ApiService } from '@/services/apiService'
+import { toast } from '@/components/common/ToastNotification'
 
 interface AddLeadModalProps {
   isOpen: boolean
@@ -40,7 +41,6 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({
   const [requirement, setRequirement] = useState('')
 
   const [projectList, setProjectList] = useState<Project[]>([])
-  const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   useEffect(() => {
@@ -60,24 +60,22 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({
       }
     }
     if (isOpen) {
-      setErrorMessage(null)
       loadProjects()
     }
   }, [isOpen, initialProjectName])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setErrorMessage(null)
 
     const cleanName = customerName.trim()
     const cleanMobile = mobile.replace(/[^0-9]/g, '').slice(-10)
 
     if (!cleanName) {
-      setErrorMessage('Please enter Customer Name')
+      toast.warning('Required Field', 'Please enter Customer Name')
       return
     }
     if (!cleanMobile || cleanMobile.length < 10) {
-      setErrorMessage('Please enter a valid 10-digit mobile number')
+      toast.warning('Invalid Mobile', 'Please enter a valid 10-digit mobile number')
       return
     }
 
@@ -101,6 +99,10 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({
       })
 
       if (res.ok && res.data) {
+        toast.success(
+          'Lead Created Successfully!',
+          `Prospective buyer "${cleanName}" has been recorded and assigned to ${selectedProj?.name || 'project'}.`
+        )
         onAddLead(res.data)
         onClose()
         // Reset fields
@@ -110,10 +112,14 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({
         setCity('Hyderabad')
         setRequirement('')
       } else {
-        setErrorMessage(res.error || 'Failed to create lead. Please verify all details.')
+        const rawData = res.data as any
+        const rawErr = res.error || (rawData && typeof rawData === 'object' ? (rawData.message || rawData.detail || JSON.stringify(rawData)) : null)
+        const cleanErr = rawErr || 'Failed to create lead. Please verify all details.'
+        toast.error('Failed to Create Lead', cleanErr)
       }
     } catch (err: any) {
-      setErrorMessage(err?.message || 'Error submitting lead to server.')
+      const errText = err?.message || 'Error submitting lead to server.'
+      toast.error('Error', errText)
     } finally {
       setIsSubmitting(false)
     }
@@ -138,12 +144,6 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({
 
         {/* Modal Form */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto">
-          {errorMessage && (
-            <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold animate-in fade-in">
-              {errorMessage}
-            </div>
-          )}
-
           {/* Customer Name */}
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">

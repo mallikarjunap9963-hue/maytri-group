@@ -27,6 +27,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog'
 import { ApiService } from '@/services/apiService'
+import { TableDataSkeleton } from '@/components/common/Skeletons'
 
 export interface LeadActivity {
   id: string
@@ -44,6 +45,7 @@ export interface LeadActivity {
 
 export const LeadActivitiesTab: React.FC = () => {
   const [activities, setActivities] = useState<LeadActivity[]>([])
+  const [loading, setLoading] = useState<boolean>(true)
   const [isAddNoteOpen, setIsAddNoteOpen] = useState(false)
   const [selectedLeadId, setSelectedLeadId] = useState<number>(1)
   const [activityType, setActivityType] = useState('Call Note')
@@ -53,6 +55,7 @@ export const LeadActivitiesTab: React.FC = () => {
   // Load leads from backend
   useEffect(() => {
     async function loadBackendLeads() {
+      setLoading(true)
       try {
         const res = await ApiService.getLeads()
         if (res && res.length > 0) {
@@ -75,6 +78,8 @@ export const LeadActivitiesTab: React.FC = () => {
         }
       } catch (err) {
         console.warn('Leads query:', err)
+      } finally {
+        setLoading(false)
       }
     }
     loadBackendLeads()
@@ -112,6 +117,10 @@ export const LeadActivitiesTab: React.FC = () => {
     } finally {
       setIsSubmitting(false)
     }
+  }
+
+  if (loading) {
+    return <TableDataSkeleton rows={6} columns={6} />
   }
 
   return (
