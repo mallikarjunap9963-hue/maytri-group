@@ -1,15 +1,23 @@
-import React from 'react'
 import {
   LayoutDashboard,
   Users,
-  Activity,
-  UserCheck,
+  GitFork,
   PhoneCall,
-  TrendingUp,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-export type TabType = 'overview' | 'users' | 'activities' | 'partners'
+export type TabType =
+  | 'overview'
+  | 'team'
+  | 'tree'
+  | 'leads'
+  | 'users'
+  | 'activities'
+  | 'partners'
+  | 'inventory'
+  | 'visits'
+  | 'bookings'
+  | 'analytics'
 
 interface SidebarProps {
   activeTab: TabType
@@ -30,22 +38,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
       badge: null,
     },
     {
-      id: 'users' as TabType,
-      label: 'Users Accounts',
+      id: 'team' as TabType,
+      label: 'My Team',
       icon: Users,
-      badge: '7 Total',
+      badge: null,
     },
     {
-      id: 'activities' as TabType,
-      label: 'Lead Activities',
-      icon: Activity,
-      badge: '5 Active',
-    },
-    {
-      id: 'partners' as TabType,
-      label: 'Channel Partners',
-      icon: UserCheck,
-      badge: '5 Total',
+      id: 'tree' as TabType,
+      label: 'Network Tree',
+      icon: GitFork,
+      badge: null,
     },
   ]
 

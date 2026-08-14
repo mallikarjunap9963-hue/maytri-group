@@ -99,6 +99,24 @@ input:-webkit-autofill:active {
   caret-color: #0f172a !important;
 }
 
+@keyframes progress-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  50% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.animate-progress-smooth {
+  width: 50%;
+  animation: progress-slide 1.6s ease-in-out infinite;
+}
+
+
 /* Select Dropdown Option Overrides */
 select option {
   background-color: #ffffff !important;

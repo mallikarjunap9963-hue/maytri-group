@@ -11,18 +11,35 @@ import { InventoryTab } from '@/components/crm/InventoryTab'
 import { SiteVisitsTab } from '@/components/crm/SiteVisitsTab'
 import { BookingsTab } from '@/components/crm/BookingsTab'
 import { AnalyticsTab } from '@/components/crm/AnalyticsTab'
+import { MyTeamTab } from '@/components/crm/MyTeamTab'
+import { NetworkTreeTab } from '@/components/crm/NetworkTreeTab'
 import { AddLeadModal } from '@/components/modals/AddLeadModal'
 import { ScheduleVisitModal } from '@/components/modals/ScheduleVisitModal'
 import { AuthPage } from '@/components/auth/AuthPage'
+import { WelcomeKycPage } from '@/components/kyc/WelcomeKycPage'
 import type { Lead, SiteVisit } from '@/data/crmData'
-import { MOCK_LEADS, MOCK_SITE_VISITS } from '@/data/crmData'
-import { ApiService } from '@/services/apiService'
+import { MOCK_SITE_VISITS } from '@/data/crmData'
+import { ApiService, AuthToken } from '@/services/apiService'
 import { CheckCircle2 } from 'lucide-react'
 
 export function App() {
-  // Authentication State - Default to Login/Register screen
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false)
-  const [currentUser, setCurrentUser] = useState<{ name: string; email: string; role: string } | null>(null)
+  // Authentication State - Default to checking stored session
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => Boolean(AuthToken.getAccess()))
+  const [currentUser, setCurrentUser] = useState<{ name: string; email: string; role: string } | null>(() => {
+    const user = AuthToken.getUser()
+    const cachedProfileName = localStorage.getItem('maytri_profile_name') || localStorage.getItem('maytri_last_user_name')
+    if (user) {
+      const parsedName = `${user.first_name || ''} ${user.last_name || ''}`.trim()
+      return {
+        name: cachedProfileName || (parsedName && !parsedName.includes('@') ? parsedName : user.email.split('@')[0]),
+        email: user.email,
+        role: user.role || 'Director',
+      }
+    }
+    return null
+  })
+  // App View State: 'kyc' (Welcome onboarding page) or 'crm' (Full CRM workspace)
+  const [appView, setAppView] = useState<'kyc' | 'crm'>('crm')
 
   // Theme & Navigation State (Default to Light White background)
   const [darkMode, setDarkMode] = useState<boolean>(false)
@@ -32,11 +49,34 @@ export function App() {
 
   // Modals state
   const [isAddLeadOpen, setIsAddLeadOpen] = useState<boolean>(false)
+  const [targetProjectForAddLead, setTargetProjectForAddLead] = useState<string | undefined>(undefined)
   const [isScheduleVisitOpen, setIsScheduleVisitOpen] = useState<boolean>(false)
   const [targetLeadForVisit, setTargetLeadForVisit] = useState<Lead | null>(null)
+  const [refreshKey, setRefreshKey] = useState<number>(0)
 
   // Notification Toast state
   const [toastMessage, setToastMessage] = useState<string | null>(null)
+
+  // Session restore & verification on mount
+  useEffect(() => {
+    const token = AuthToken.getAccess()
+    if (token && !currentUser) {
+      ApiService.getMe().then((res) => {
+        if (res.ok && res.data) {
+          const user = res.data
+          const cachedProfileName = localStorage.getItem('maytri_profile_name') || localStorage.getItem('maytri_last_user_name')
+          const parsedName = `${user.first_name || ''} ${user.last_name || ''}`.trim()
+          setCurrentUser({
+            name: cachedProfileName || (parsedName && !parsedName.includes('@') ? parsedName : user.email.split('@')[0]),
+            email: user.email,
+            role: user.role || 'Director',
+          })
+          AuthToken.setUser(user)
+          setIsAuthenticated(true)
+        }
+      })
+    }
+  }, [])
 
   // Apply dark mode class to root HTML element if enabled
   useEffect(() => {
@@ -54,25 +94,39 @@ export function App() {
     }, 4000)
   }
 
-  const handleLoginSuccess = (user: { name: string; email: string; role: string }) => {
+  const handleLoginSuccess = (
+    user: { name: string; email: string; role: string },
+    targetView: 'kyc' | 'crm' = 'crm'
+  ) => {
     setCurrentUser(user)
     setIsAuthenticated(true)
-    showToast(`Welcome back, ${user.name}! Logged into Maytri Group CRM.`)
+    setAppView(targetView)
+    setActiveTab('overview')
+    setRefreshKey((k) => k + 1)
+    if (targetView === 'kyc') {
+      showToast(`Registration successful! Welcome ${user.name}, please complete your KYC application.`)
+    } else {
+      showToast(`Welcome back, ${user.name}! Live backend connected.`)
+    }
   }
 
   const handleLogout = () => {
+    AuthToken.clear()
     setIsAuthenticated(false)
     setCurrentUser(null)
+    setActiveTab('overview')
+    setAppView('crm')
     showToast('Logged out successfully.')
   }
 
-  const handleAddLead = async (newLead: Lead) => {
-    try {
-      await ApiService.createLead(newLead)
-      showToast(`Lead "${newLead.name}" created via API and added to pipeline!`)
-    } catch (err) {
-      showToast(`Lead created locally: ${newLead.name}`)
-    }
+  const handleOpenAddLead = (projectName?: string) => {
+    setTargetProjectForAddLead(projectName)
+    setIsAddLeadOpen(true)
+  }
+
+  const handleAddLead = (createdLead: Lead) => {
+    showToast(`Lead "${createdLead.name}" created via API and added to project pipeline!`)
+    setRefreshKey((prev) => prev + 1)
   }
 
   const handleScheduleVisit = async (newVisit: SiteVisit) => {
@@ -94,6 +148,17 @@ export function App() {
     return <AuthPage onLoginSuccess={handleLoginSuccess} />
   }
 
+  // If authenticated and appView is 'kyc', render Welcome & KYC Onboarding Page
+  if (appView === 'kyc') {
+    return (
+      <WelcomeKycPage
+        currentUser={currentUser}
+        onLogout={handleLogout}
+        onNavigateToDashboard={() => setAppView('crm')}
+      />
+    )
+  }
+
   return (
     <div className="min-h-screen bg-white text-slate-900 flex flex-col font-sans transition-colors selection:bg-[#2a94b5] selection:text-white">
       {/* Top Notification Toast */}
@@ -112,7 +177,7 @@ export function App() {
         setSearchQuery={setSearchQuery}
         selectedProject={selectedProject}
         setSelectedProject={setSelectedProject}
-        onOpenAddLead={() => setIsAddLeadOpen(true)}
+        onOpenAddLead={handleOpenAddLead}
         onOpenScheduleVisit={() => {
           setTargetLeadForVisit(null)
           setIsScheduleVisitOpen(true)
@@ -121,6 +186,7 @@ export function App() {
         onLogout={handleLogout}
         activeTab={activeTab}
         setActiveTab={setActiveTab}
+        onNavigateToKyc={() => setAppView('kyc')}
       />
 
       {/* Main Container */}
@@ -130,7 +196,7 @@ export function App() {
           activeTab={activeTab}
           setActiveTab={setActiveTab}
           unreadVisitsCount={MOCK_SITE_VISITS.length}
-          activeLeadsCount={MOCK_LEADS.length}
+          activeLeadsCount={0}
         />
 
         {/* Dynamic Content Viewport */}
@@ -138,12 +204,29 @@ export function App() {
           {activeTab === 'overview' && (
             <OverviewTab
               onNavigateTab={(tab) => setActiveTab(tab)}
-              onOpenAddLead={() => setIsAddLeadOpen(true)}
+              onOpenAddLead={handleOpenAddLead}
               onOpenScheduleVisit={() => {
                 setTargetLeadForVisit(null)
                 setIsScheduleVisitOpen(true)
               }}
               selectedProject={selectedProject}
+              refreshKey={refreshKey}
+            />
+          )}
+
+          {activeTab === 'team' && <MyTeamTab />}
+
+          {activeTab === 'tree' && <NetworkTreeTab />}
+
+          {activeTab === 'leads' && (
+            <LeadsPipelineTab
+              refreshKey={refreshKey}
+              onNavigateToDashboard={() => setActiveTab('overview')}
+              onOpenAddLead={() => handleOpenAddLead()}
+              onScheduleVisitForLead={(lead) => {
+                setTargetLeadForVisit(lead)
+                setIsScheduleVisitOpen(true)
+              }}
             />
           )}
 
@@ -160,6 +243,7 @@ export function App() {
         isOpen={isAddLeadOpen}
         onClose={() => setIsAddLeadOpen(false)}
         onAddLead={handleAddLead}
+        initialProjectName={targetProjectForAddLead}
       />
 
       <ScheduleVisitModal

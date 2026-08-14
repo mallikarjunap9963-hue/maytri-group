@@ -9,8 +9,8 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import type { Lead, SiteVisit } from '@/data/crmData'
-import { PROJECTS } from '@/data/crmData'
+import type { Lead, SiteVisit, Project } from '@/data/crmData'
+import { ApiService } from '@/services/apiService'
 import { Calendar, Car } from 'lucide-react'
 
 interface ScheduleVisitModalProps {
@@ -28,7 +28,8 @@ export const ScheduleVisitModal: React.FC<ScheduleVisitModalProps> = ({
 }) => {
   const [leadName, setLeadName] = useState('')
   const [leadPhone, setLeadPhone] = useState('')
-  const [project, setProject] = useState(PROJECTS[0].name)
+  const [projectList, setProjectList] = useState<Project[]>([])
+  const [project, setProject] = useState('')
   const [date, setDate] = useState('2026-08-05')
   const [time, setTime] = useState('11:00 AM')
   const [salesExecutive, setSalesExecutive] = useState('Vikram Reddy')
@@ -36,10 +37,25 @@ export const ScheduleVisitModal: React.FC<ScheduleVisitModalProps> = ({
   const [notes, setNotes] = useState('')
 
   useEffect(() => {
+    async function loadProjects() {
+      const projs = await ApiService.getProjects()
+      if (projs && projs.length > 0) {
+        setProjectList(projs)
+        if (!targetLead?.project) {
+          setProject(projs[0].name)
+        }
+      }
+    }
+    if (isOpen) {
+      loadProjects()
+    }
+  }, [isOpen, targetLead])
+
+  useEffect(() => {
     if (targetLead) {
       setLeadName(targetLead.name)
       setLeadPhone(targetLead.phone)
-      setProject(targetLead.project)
+      setProject(targetLead.project || '')
     } else {
       setLeadName('')
       setLeadPhone('')
@@ -123,7 +139,13 @@ export const ScheduleVisitModal: React.FC<ScheduleVisitModalProps> = ({
                 onChange={(e) => setProject(e.target.value)}
                 className="w-full h-9 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-900"
               >
-                {PROJECTS.map((p) => (
+                {projectList.length === 0 && project && (
+                  <option value={project}>{project}</option>
+                )}
+                {projectList.length === 0 && !project && (
+                  <option value="">No projects available</option>
+                )}
+                {projectList.map((p) => (
                   <option key={p.id} value={p.name}>
                     {p.name}
                   </option>

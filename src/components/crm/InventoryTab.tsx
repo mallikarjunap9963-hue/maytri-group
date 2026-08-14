@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/badge'
 import type { Project, InventoryItem } from '@/data/crmData'
 import { cn } from '@/lib/utils'
 import { ApiService } from '@/services/apiService'
+import { MiniLoader } from '@/components/common/MiniLoader'
 
 interface InventoryTabProps {
   selectedProject: string
@@ -61,12 +62,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
   const bookedCount = filteredInventory.filter((i) => i.status === 'Booked').length
 
   if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center py-20 text-slate-800 space-y-3">
-        <Loader2 className="h-8 w-8 animate-spin text-[#2a94b5]" />
-        <p className="text-xs font-bold">Fetching inventory availability matrix from API...</p>
-      </div>
-    )
+    return <MiniLoader />
   }
 
   return (

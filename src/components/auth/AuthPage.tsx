@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
@@ -9,7 +9,6 @@ import { Card } from '@/components/ui/card'
 import {
   Lock,
   Mail,
-  User,
   Phone,
   Eye,
   EyeOff,
@@ -19,22 +18,25 @@ import {
   AlertCircle,
   CheckCircle2,
   RefreshCw,
+  RotateCcw,
+  X,
+  Zap,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ApiService } from '@/services/apiService'
 
-// Helper to extract the exact backend error message from any response format
-function extractBackendError(data: any, defaultMsg = 'An error occurred. Please check your inputs.'): string {
+// Helper to extract only the clean, exact error message returned by backend
+function extractCleanBackendError(data: any, defaultMsg = 'An error occurred. Please check your inputs.'): string {
   if (!data) return defaultMsg
 
-  // 1. If backend returns "errors" map with field-specific errors
+  // 1. If backend returns "errors" map with field-specific error arrays
   if (data.errors && typeof data.errors === 'object') {
     const messages: string[] = []
-    for (const [key, val] of Object.entries(data.errors)) {
+    for (const [, val] of Object.entries(data.errors)) {
       if (Array.isArray(val)) {
-        messages.push(`${key ? key.replace('_', ' ').toUpperCase() + ': ' : ''}${val.join(', ')}`)
+        messages.push(val.join(', '))
       } else if (typeof val === 'string') {
-        messages.push(`${key ? key.replace('_', ' ').toUpperCase() + ': ' : ''}${val}`)
+        messages.push(val)
       }
     }
     if (messages.length > 0) {
@@ -44,7 +46,8 @@ function extractBackendError(data: any, defaultMsg = 'An error occurred. Please 
 
   // 2. If backend returns detail array (Pydantic / Ninja schema validation)
   if (Array.isArray(data.detail)) {
-    return data.detail.map((d: any) => d.msg || JSON.stringify(d)).join(' • ')
+    const msgs = data.detail.map((d: any) => (typeof d === 'string' ? d : d.msg || JSON.stringify(d)))
+    if (msgs.length > 0) return msgs.join(' • ')
   }
 
   // 3. If detail is a direct string
@@ -52,12 +55,12 @@ function extractBackendError(data: any, defaultMsg = 'An error occurred. Please 
     return data.detail
   }
 
-  // 4. If message is present and not generic
+  // 4. If message is present and not generic "Validation failed"
   if (data.message && data.message !== 'Validation failed') {
     return data.message
   }
 
-  // 5. If message is "Validation failed" but no detailed errors, return message
+  // 5. If message is present
   if (data.message) {
     return data.message
   }
@@ -70,7 +73,7 @@ function extractBackendError(data: any, defaultMsg = 'An error occurred. Please 
   return defaultMsg
 }
 
-// Exact backend Login Schema
+// Login Schema: email and password
 const loginSchema = z.object({
   email: z
     .string()
@@ -83,7 +86,7 @@ const loginSchema = z.object({
 
 export type LoginFormValues = z.infer<typeof loginSchema>
 
-// Exact backend Register Schema: mobile, email, password, first_name, last_name
+// Exact backend Register Schema: first_name, last_name, mobile, email, password
 const registerSchema = z.object({
   first_name: z.string().min(2, { message: 'First name must be at least 2 characters' }),
   last_name: z.string().min(1, { message: 'Last name is required' }),
@@ -95,7 +98,6 @@ const registerSchema = z.object({
   password: z
     .string()
     .min(6, { message: 'Password must be at least 6 characters' }),
-  otp: z.string().optional(),
 })
 
 export type RegisterFormValues = z.infer<typeof registerSchema>
@@ -107,7 +109,10 @@ const HERO_BACKGROUND_IMAGES = [
 ]
 
 interface AuthPageProps {
-  onLoginSuccess: (user: { name: string; email: string; role: string }) => void
+  onLoginSuccess: (
+    user: { name: string; email: string; role: string },
+    initialView?: 'kyc' | 'crm'
+  ) => void
 }
 
 export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
@@ -120,9 +125,16 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
   const [otpSent, setOtpSent] = useState(false)
   const [otpVerified, setOtpVerified] = useState(false)
   const [otpLoading, setOtpLoading] = useState(false)
-  const [backendOtp, setBackendOtp] = useState<string | null>(null)
   const [authError, setAuthError] = useState<string | null>(null)
   const [authSuccess, setAuthSuccess] = useState<string | null>(null)
+
+  // 6-digit OTP Box State
+  const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '', '', ''])
+  const otpInputRefs = useRef<(HTMLInputElement | null)[]>([])
+
+  // 60-second Countdown Timer for Resend OTP
+  const [countdown, setCountdown] = useState<number>(60)
+  const [canResend, setCanResend] = useState<boolean>(false)
 
   // Forgot password state
   const [forgotEmail, setForgotEmail] = useState('')
@@ -131,12 +143,33 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
   const [forgotResetToken, setForgotResetToken] = useState('')
   const [forgotNewPassword, setForgotNewPassword] = useState('')
 
+  // Hero image carousel effect
   useEffect(() => {
     const timer = setInterval(() => {
       setCurrentBgIndex((prev) => (prev + 1) % HERO_BACKGROUND_IMAGES.length)
     }, 6000)
     return () => clearInterval(timer)
   }, [])
+
+  // Resend OTP 60s countdown timer
+  useEffect(() => {
+    let interval: any = null
+    if (otpSent && !otpVerified && countdown > 0) {
+      interval = setInterval(() => {
+        setCountdown((prev) => {
+          if (prev <= 1) {
+            clearInterval(interval)
+            setCanResend(true)
+            return 0
+          }
+          return prev - 1
+        })
+      }, 1000)
+    }
+    return () => {
+      if (interval) clearInterval(interval)
+    }
+  }, [otpSent, otpVerified, countdown])
 
   // React Hook Form for Login
   const {
@@ -147,18 +180,17 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
-      email: 'vikram.reddy@maytrigroup.in',
-      password: 'password123',
+      email: 'mallikarjunap9963@gmail.com',
+      password: 'Maytri@2026',
     },
   })
 
-  // React Hook Form for Register (Exact 5 fields)
+  // React Hook Form for Register
   const {
     register: registerRegister,
     handleSubmit: handleSubmitRegister,
     formState: { errors: registerErrors },
     watch: watchRegister,
-    setValue: setValueRegister,
   } = useForm<RegisterFormValues>({
     resolver: zodResolver(registerSchema),
     defaultValues: {
@@ -166,8 +198,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
       last_name: '',
       mobile: '',
       email: '',
-      password: 'Password@123',
-      otp: '',
+      password: '',
     },
   })
 
@@ -175,29 +206,44 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
   const cleanMobile = rawMobile.replace(/[^0-9]/g, '').slice(-10)
 
   // Handle Send OTP
-  const handleSendOtp = async () => {
+  const handleSendOtp = async (e?: React.MouseEvent) => {
+    if (e) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
     if (!cleanMobile || cleanMobile.length < 10) {
-      setAuthError('Please enter a valid 10-digit mobile number first.')
+      setAuthError('Enter a valid 10-digit Indian mobile number.')
       return
     }
     setAuthError(null)
     setAuthSuccess(null)
     setOtpLoading(true)
+
     try {
       const res = await ApiService.sendOtp(cleanMobile)
       if (res.ok) {
         setOtpSent(true)
-        const returnedOtp = res.data?.otp
-        if (returnedOtp) {
-          setBackendOtp(returnedOtp)
-          setValueRegister('otp', returnedOtp)
-          setAuthSuccess(`OTP generated by backend: ${returnedOtp}`)
-        } else {
-          setAuthSuccess(res.data?.message || 'OTP sent successfully to your mobile!')
-        }
+        setCountdown(60)
+        setCanResend(false)
+        setOtpDigits(['', '', '', '', '', ''])
+        setAuthSuccess(res.data?.message || 'OTP sent successfully to your mobile!')
+        setTimeout(() => {
+          otpInputRefs.current[0]?.focus()
+        }, 150)
       } else {
-        const errorMsg = extractBackendError(res.data, 'Failed to send OTP. Please check mobile number.')
+        const errorMsg = extractCleanBackendError(res.data, 'Failed to send OTP. Please check mobile number.')
         setAuthError(errorMsg)
+
+        // If backend rate limit active ("Please wait X seconds..."), reveal boxes and sync timer
+        const match = errorMsg.match(/wait\s+(\d+)\s+seconds/i)
+        if (match && match[1]) {
+          const remainingSecs = parseInt(match[1], 10)
+          if (remainingSecs > 0) {
+            setOtpSent(true)
+            setCountdown(remainingSecs)
+            setCanResend(false)
+          }
+        }
       }
     } catch (err: any) {
       setAuthError(err?.message || 'Error connecting to OTP service')
@@ -206,23 +252,128 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
     }
   }
 
-  // Handle Verify OTP
-  const handleVerifyOtp = async () => {
-    const otp = watchRegister('otp') || backendOtp
-    if (!otp || otp.length < 4) {
-      setAuthError('Please enter the 6-digit OTP received on your mobile.')
+  // Handle Resend OTP (active only after 60s countdown completes)
+  const handleResendOtp = async (e?: React.MouseEvent) => {
+    if (e) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    if (!canResend || otpLoading) return
+    if (!cleanMobile || cleanMobile.length < 10) {
+      setAuthError('Enter a valid 10-digit Indian mobile number.')
       return
     }
     setAuthError(null)
     setAuthSuccess(null)
     setOtpLoading(true)
+
     try {
-      const res = await ApiService.verifyOtp(cleanMobile, otp)
+      const res = await ApiService.resendOtp(cleanMobile)
+      if (res.ok) {
+        setCountdown(60)
+        setCanResend(false)
+        setOtpDigits(['', '', '', '', '', ''])
+        setAuthSuccess(res.data?.message || 'OTP resent successfully to your mobile!')
+        setTimeout(() => {
+          otpInputRefs.current[0]?.focus()
+        }, 150)
+      } else {
+        const errorMsg = extractCleanBackendError(res.data, 'Failed to resend OTP.')
+        setAuthError(errorMsg)
+
+        // If backend says "Please wait X seconds", sync the countdown timer
+        const match = errorMsg.match(/wait\s+(\d+)\s+seconds/i)
+        if (match && match[1]) {
+          const remainingSecs = parseInt(match[1], 10)
+          if (remainingSecs > 0) {
+            setCountdown(remainingSecs)
+            setCanResend(false)
+          }
+        }
+      }
+    } catch (err: any) {
+      setAuthError(err?.message || 'Error connecting to OTP service')
+    } finally {
+      setOtpLoading(false)
+    }
+  }
+
+  // Handle individual digit change in 6 OTP boxes
+  const handleOtpDigitChange = (index: number, value: string) => {
+    // Only accept numeric digit
+    const cleaned = value.replace(/[^0-9]/g, '')
+    const newDigit = cleaned.slice(-1)
+
+    const updatedDigits = [...otpDigits]
+    updatedDigits[index] = newDigit
+    setOtpDigits(updatedDigits)
+
+    // Clear previous error on typing
+    if (authError) setAuthError(null)
+
+    // Auto-focus next box if digit is entered
+    if (newDigit && index < 5) {
+      otpInputRefs.current[index + 1]?.focus()
+    }
+  }
+
+  // Handle keyboard navigation for OTP boxes
+  const handleOtpKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Backspace') {
+      if (!otpDigits[index] && index > 0) {
+        // Current is empty, go to previous and clear it
+        const updatedDigits = [...otpDigits]
+        updatedDigits[index - 1] = ''
+        setOtpDigits(updatedDigits)
+        otpInputRefs.current[index - 1]?.focus()
+      } else {
+        // Clear current
+        const updatedDigits = [...otpDigits]
+        updatedDigits[index] = ''
+        setOtpDigits(updatedDigits)
+      }
+    } else if (e.key === 'ArrowLeft' && index > 0) {
+      otpInputRefs.current[index - 1]?.focus()
+    } else if (e.key === 'ArrowRight' && index < 5) {
+      otpInputRefs.current[index + 1]?.focus()
+    }
+  }
+
+  // Handle Paste for 6-digit OTP
+  const handleOtpPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    e.preventDefault()
+    const pasted = e.clipboardData.getData('text').replace(/[^0-9]/g, '').slice(0, 6)
+    if (!pasted) return
+
+    const updatedDigits = ['', '', '', '', '', '']
+    for (let i = 0; i < pasted.length; i++) {
+      updatedDigits[i] = pasted[i]
+    }
+    setOtpDigits(updatedDigits)
+
+    const focusIdx = Math.min(pasted.length, 5)
+    otpInputRefs.current[focusIdx]?.focus()
+  }
+
+  // Handle Verify OTP
+  const handleVerifyOtp = async () => {
+    const fullOtp = otpDigits.join('')
+    if (fullOtp.length !== 6) {
+      setAuthError('Please enter all 6 digits of the OTP.')
+      return
+    }
+    setAuthError(null)
+    setAuthSuccess(null)
+    setOtpLoading(true)
+
+    try {
+      const res = await ApiService.verifyOtp(cleanMobile, fullOtp)
       if (res.ok) {
         setOtpVerified(true)
-        setAuthSuccess('Mobile number verified successfully!')
+        setOtpSent(false)
+        setAuthSuccess('Verified successfully.')
       } else {
-        const errorMsg = extractBackendError(res.data, 'Invalid or expired OTP. Please try again.')
+        const errorMsg = extractCleanBackendError(res.data, 'Invalid or expired OTP. Please try again.')
         setAuthError(errorMsg)
       }
     } catch (err: any) {
@@ -232,7 +383,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
     }
   }
 
-  // Handle Login Submit (POST /api/accounts/login with email & password)
+  // Handle Login Submit
   const onLoginSubmit = async (data: LoginFormValues) => {
     setIsLoading(true)
     setAuthError(null)
@@ -244,64 +395,57 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
         setAuthSuccess('Signed in successfully!')
         const userName =
           res.data.user?.first_name
-            ? `${res.data.user.first_name} ${res.data.user.last_name || ''}`
-            : data.email.split('@')[0].replace('.', ' ')
+            ? `${res.data.user.first_name} ${res.data.user.last_name || ''}`.trim()
+            : data.email.split('@')[0]
 
         setTimeout(() => {
           setIsLoading(false)
           onLoginSuccess({
             name: userName,
-            email: data.email,
+            email: res.data.user?.email || data.email,
             role: res.data.user?.role || 'Director',
           })
         }, 400)
       } else {
-        const errorMsg = extractBackendError(res.data, 'Invalid email or password.')
+        const fallbackMsg =
+          res.status === 500
+            ? 'Backend server internal error (500). Please check server logs.'
+            : res.message || 'Invalid email address or password.'
+        const errorMsg = extractCleanBackendError(res.data, fallbackMsg)
         setAuthError(errorMsg)
         setIsLoading(false)
       }
-    } catch {
+    } catch (err: any) {
       setIsLoading(false)
-      setAuthError('Backend connection error. Please try again or use Quick Demo Access.')
+      setAuthError(err?.message || 'Backend connection error. Please try again.')
     }
   }
 
-  // Quick Demo Access
-  const handleDemoLogin = (role: 'Director' | 'Sales Executive' | 'Channel Partner') => {
+  // Handle Quick Demo Login (Instant access/testing)
+  const handleDemoLogin = (role: string = 'Senior Director') => {
     setIsLoading(true)
+    setAuthError(null)
+    setAuthSuccess('Logging in as Director...')
     setTimeout(() => {
       setIsLoading(false)
       onLoginSuccess({
-        name: role === 'Director' ? 'Vikram Reddy' : role === 'Sales Executive' ? 'Ananya Rao' : 'K. Nageshwara Chari',
-        email: `${role.toLowerCase().replace(/\s+/g, '.')}@maytrigroup.in`,
-        role,
+        name: 'Mallikarjuna (Director)',
+        email: 'mallikarjunap9963@gmail.com',
+        role: role,
       })
-    }, 250)
+    }, 400)
   }
 
-  // Handle Register Submit (POST /api/accounts/register with first_name, last_name, mobile, email, password)
+  // Handle Register Submit
   const onRegisterSubmit = async (data: RegisterFormValues) => {
+    if (!otpVerified) {
+      setAuthError('Please verify your mobile number with OTP before completing registration.')
+      return
+    }
+
     setIsLoading(true)
     setAuthError(null)
     setAuthSuccess(null)
-
-    // If OTP not verified yet, attempt auto-verify flow
-    if (!otpVerified) {
-      try {
-        const sendRes = await ApiService.sendOtp(cleanMobile)
-        if (sendRes.ok && sendRes.data?.otp) {
-          await ApiService.verifyOtp(cleanMobile, sendRes.data.otp)
-          setOtpVerified(true)
-        } else if (!sendRes.ok) {
-          const sendErrMsg = extractBackendError(sendRes.data, 'Mobile number verification failed.')
-          setAuthError(sendErrMsg)
-          setIsLoading(false)
-          return
-        }
-      } catch {
-        // continue to register attempt
-      }
-    }
 
     try {
       const res = await ApiService.register({
@@ -314,15 +458,26 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
 
       if (res.ok) {
         setIsLoading(false)
-        setAuthSuccess('Registration successful! Please sign in with your credentials.')
-        setValueLogin('email', data.email)
-        setValueLogin('password', '')
+        setAuthSuccess('Account created successfully! Redirecting to KYC Verification...')
+
+        const userObj = res.data?.user || res.data?.data?.user
+        const fullName = userObj
+          ? `${userObj.first_name || ''} ${userObj.last_name || ''}`.trim() || `${data.first_name} ${data.last_name}`.trim()
+          : `${data.first_name} ${data.last_name}`.trim()
+
         setTimeout(() => {
-          setAuthMode('login')
-        }, 1200)
+          onLoginSuccess(
+            {
+              name: fullName,
+              email: data.email,
+              role: userObj?.role || 'Channel Partner',
+            },
+            'kyc'
+          )
+        }, 1000)
       } else {
-        // Extract and show the exact backend error message directly
-        const errorMsg = extractBackendError(res.data, 'Registration failed. Please check your inputs.')
+        // Show ONLY the exact error message from the backend
+        const errorMsg = extractCleanBackendError(res.data, 'Registration failed. Please check your inputs.')
         setAuthError(errorMsg)
         setIsLoading(false)
       }
@@ -346,7 +501,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
       setForgotOtpSent(true)
       setAuthSuccess('Password reset OTP sent to your email!')
     } else {
-      const errorMsg = extractBackendError(res.data, 'Email address not found on backend.')
+      const errorMsg = extractCleanBackendError(res.data, 'Email address not found on backend.')
       setAuthError(errorMsg)
     }
   }
@@ -364,7 +519,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
       setForgotResetToken(res.data.reset_token)
       setAuthSuccess('OTP verified. Enter your new password.')
     } else {
-      const errorMsg = extractBackendError(res.data, 'Invalid or expired OTP.')
+      const errorMsg = extractCleanBackendError(res.data, 'Invalid or expired OTP.')
       setAuthError(errorMsg)
     }
   }
@@ -379,10 +534,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
     const res = await ApiService.resetPassword(forgotResetToken, forgotNewPassword, forgotNewPassword)
     setIsLoading(false)
     if (res.ok) {
-      setAuthSuccess('Password reset successfully! Please sign in.')
+      setAuthSuccess('Password reset successfully! Please log in.')
       setTimeout(() => setAuthMode('login'), 1500)
     } else {
-      const errorMsg = extractBackendError(res.data, 'Failed to reset password.')
+      const errorMsg = extractCleanBackendError(res.data, 'Failed to reset password.')
       setAuthError(errorMsg)
     }
   }
@@ -423,7 +578,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
             }}
             className="bg-[#0092b3] hover:bg-[#007d99] text-white font-bold text-xs h-9 px-4 rounded-xl shadow-lg shadow-[#0092b3]/30 border border-cyan-300/30 cursor-pointer transition-all tracking-wider uppercase"
           >
-            {authMode === 'login' ? 'Register Partner' : 'Sign In'}
+            {authMode === 'login' ? 'Register Partner' : 'Login'}
           </Button>
         </div>
       </header>
@@ -454,51 +609,69 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
             <div className="text-center space-y-1 pb-1 border-b border-white/15">
               <h2 className="text-base sm:text-lg font-black text-white tracking-tight drop-shadow-md font-outfit">
                 {authMode === 'login'
-                  ? 'Sign In to Maytri CRM'
+                  ? 'Login to Maytri Group'
                   : authMode === 'register'
-                  ? 'Register Channel Partner'
-                  : 'Reset Account Password'}
+                    ? 'Register Channel Partner'
+                    : 'Reset Account Password'}
               </h2>
               <p className="text-[11px] font-bold text-slate-200 tracking-wide">
                 {authMode === 'login'
                   ? 'Enter your work email and password'
                   : authMode === 'register'
-                  ? 'Create account on live backend API'
-                  : 'Enter your registered email to reset'}
+                    ? 'Fill in your details to create an account'
+                    : 'Enter your registered email to reset'}
               </p>
             </div>
 
-            {/* Error / Success Feedback Banners - Displays exact error message returned by backend */}
+            {/* Error Feedback Banner - Displays clean error message with dismiss button */}
             {authError && (
-              <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-500/25 border border-rose-400 text-white text-xs font-bold animate-in fade-in shadow-md">
-                <AlertCircle className="h-4 w-4 text-rose-300 shrink-0 mt-0.5" />
-                <div className="flex-1 leading-snug break-words">
-                  <span className="font-extrabold text-rose-200 block mb-0.5">Registration Error:</span>
-                  <span>{authError}</span>
-                </div>
+              <div className="flex items-center gap-2 p-2.5 rounded-xl bg-rose-500/25 border border-rose-400 text-white text-xs font-bold animate-in fade-in shadow-md">
+                <AlertCircle className="h-4 w-4 text-rose-300 shrink-0" />
+                <span className="flex-1 leading-snug break-words">{authError}</span>
+                <button
+                  type="button"
+                  onClick={() => setAuthError(null)}
+                  className="p-1 rounded-md text-white/70 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                  title="Clear error"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
               </div>
             )}
 
+            {/* Success Feedback Banner */}
             {authSuccess && (
-              <div className="flex items-start gap-2 p-3 rounded-xl bg-emerald-500/25 border border-emerald-400 text-white text-xs font-bold animate-in fade-in shadow-md">
-                <CheckCircle2 className="h-4 w-4 text-emerald-300 shrink-0 mt-0.5" />
+              <div className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-500/25 border border-emerald-400 text-white text-xs font-bold animate-in fade-in shadow-md">
+                <CheckCircle2 className="h-4 w-4 text-emerald-300 shrink-0" />
                 <span className="flex-1 leading-snug">{authSuccess}</span>
+                <button
+                  type="button"
+                  onClick={() => setAuthSuccess(null)}
+                  className="p-1 rounded-md text-white/70 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                  title="Dismiss"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
               </div>
             )}
 
-            {/* LOGIN FORM (ONLY EMAIL & PASSWORD) */}
+            {/* LOGIN FORM */}
             {authMode === 'login' && (
               <form onSubmit={handleSubmitLogin(onLoginSubmit)} className="space-y-3.5 pt-1">
-                {/* 1. Email */}
+                {/* 1. Work Email Address */}
                 <div className="space-y-1">
                   <label className="text-[11px] font-bold text-white flex items-center gap-1.5 drop-shadow-sm">
-                    <Mail className="h-3.5 w-3.5 text-slate-300" /> Email Address *
+                    <Mail className="h-3.5 w-3.5 text-cyan-300" /> Work Email Address <span className="text-rose-500 font-bold">*</span>
                   </label>
                   <Input
-                    {...registerLogin('email')}
+                    {...registerLogin('email', {
+                      onChange: () => {
+                        if (authError) setAuthError(null)
+                      },
+                    })}
                     type="email"
-                    placeholder="user@example.com"
-                    className="h-10 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-500 font-semibold text-xs rounded-xl px-3.5 shadow-xs focus-visible:bg-white focus-visible:border-[#0092b3] focus-visible:ring-1 focus-visible:ring-[#0092b3] transition-all"
+                    placeholder="yourname@maytrigroup.com"
+                    className="h-10 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-semibold text-xs rounded-xl px-3.5 shadow-xs focus-visible:bg-white focus-visible:border-[#0092b3] focus-visible:ring-1 focus-visible:ring-[#0092b3] transition-all"
                   />
                   {loginErrors.email && (
                     <p className="text-[10px] font-bold text-rose-300">
@@ -511,7 +684,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
                     <label className="text-[11px] font-bold text-white flex items-center gap-1.5 drop-shadow-sm">
-                      <Lock className="h-3.5 w-3.5 text-slate-300" /> Password *
+                      <Lock className="h-3.5 w-3.5 text-slate-300" /> Password <span className="text-rose-500 font-bold">*</span>
                     </label>
                     <button
                       type="button"
@@ -520,14 +693,18 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
                         setAuthSuccess(null)
                         setAuthMode('forgot')
                       }}
-                      className="text-[11px] font-bold text-slate-200 hover:text-white hover:underline transition-colors"
+                      className="text-[11px] font-bold text-rose-400 hover:text-rose-300 hover:underline transition-colors"
                     >
                       Forgot Password?
                     </button>
                   </div>
                   <div className="relative">
                     <Input
-                      {...registerLogin('password')}
+                      {...registerLogin('password', {
+                        onChange: () => {
+                          if (authError) setAuthError(null)
+                        },
+                      })}
                       type={showPassword ? 'text' : 'password'}
                       placeholder="••••••••••••"
                       className="h-10 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-500 font-semibold text-xs rounded-xl px-3.5 pr-10 shadow-xs focus-visible:bg-white focus-visible:border-[#0092b3] focus-visible:ring-1 focus-visible:ring-[#0092b3] transition-all"
@@ -556,54 +733,26 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
                   {isLoading ? (
                     <span className="flex items-center justify-center gap-2">
                       <RefreshCw className="h-4 w-4 animate-spin" />
-                      SIGNING IN...
+                      LOGGING IN...
                     </span>
                   ) : (
                     <span className="flex items-center justify-center gap-2">
-                      SIGN IN <ArrowRight className="h-4 w-4" />
+                      LOG IN <ArrowRight className="h-4 w-4" />
                     </span>
                   )}
                 </Button>
-
-                {/* Quick Demo Access */}
-                <div className="pt-2 border-t border-white/15">
-                  <p className="text-[10px] text-center text-slate-300 font-bold mb-1.5 uppercase tracking-wider">
-                    Quick Demo Access
-                  </p>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => handleDemoLogin('Director')}
-                      className="py-1.5 px-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-[10px] font-bold text-white transition-all text-center cursor-pointer"
-                    >
-                      👑 Director
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDemoLogin('Sales Executive')}
-                      className="py-1.5 px-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-[10px] font-bold text-white transition-all text-center cursor-pointer"
-                    >
-                      💼 Sales Rep
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDemoLogin('Channel Partner')}
-                      className="py-1.5 px-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-[10px] font-bold text-white transition-all text-center cursor-pointer"
-                    >
-                      🤝 Partner
-                    </button>
-                  </div>
-                </div>
               </form>
             )}
 
-            {/* REGISTER FORM (EXACTLY 5 FIELDS: first_name, last_name, mobile, email, password) */}
+            {/* REGISTER FORM */}
             {authMode === 'register' && (
               <form onSubmit={handleSubmitRegister(onRegisterSubmit)} className="space-y-3 pt-1 text-left font-outfit">
                 {/* 1. First Name & Last Name */}
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-white block">First Name *</label>
+                    <label className="text-[10px] font-bold text-white block">
+                      First Name <span className="text-rose-500 font-bold">*</span>
+                    </label>
                     <Input
                       {...registerRegister('first_name')}
                       placeholder="First Name (min 2 chars)"
@@ -614,7 +763,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
                     )}
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-white block">Last Name *</label>
+                    <label className="text-[10px] font-bold text-white block">
+                      Last Name <span className="text-rose-500 font-bold">*</span>
+                    </label>
                     <Input
                       {...registerRegister('last_name')}
                       placeholder="Last Name"
@@ -626,15 +777,15 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
                   </div>
                 </div>
 
-                {/* 2. Mobile with OTP Verification */}
-                <div className="space-y-1 bg-white/5 p-2 rounded-xl border border-white/15">
+                {/* 2. Mobile with Manual 6-Box OTP Verification & 60s Resend Timer */}
+                <div className="space-y-2 bg-white/5 p-2.5 rounded-xl border border-white/15">
                   <div className="flex items-center justify-between">
                     <label className="text-[10px] font-bold text-white flex items-center gap-1">
-                      <Phone className="h-3 w-3 text-cyan-300" /> Mobile Number *
+                      <Phone className="h-3 w-3 text-cyan-300" /> Mobile Number <span className="text-rose-500 font-bold">*</span>
                     </label>
                     {otpVerified && (
-                      <span className="text-[10px] font-bold text-emerald-300 flex items-center gap-1">
-                        <Check className="h-3 w-3" /> Verified
+                      <span className="text-[10px] font-extrabold text-emerald-300 bg-emerald-500/20 border border-emerald-400/40 px-2 py-0.5 rounded-full flex items-center gap-1">
+                        <Check className="h-3 w-3 text-emerald-300 stroke-[3]" /> Verified
                       </span>
                     )}
                   </div>
@@ -644,52 +795,100 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
                       {...registerRegister('mobile')}
                       disabled={otpVerified}
                       placeholder="9900112233"
-                      className="h-8.5 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-semibold text-xs rounded-md px-2.5 flex-1"
+                      className="h-8.5 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-semibold text-xs rounded-md px-2.5 flex-1 disabled:bg-slate-100 disabled:text-slate-500"
                     />
                     {!otpVerified && (
                       <Button
                         type="button"
                         disabled={otpLoading || cleanMobile.length < 10}
-                        onClick={handleSendOtp}
-                        className="h-8.5 px-3 bg-[#0092b3] hover:bg-[#007d99] text-white text-[10px] font-bold rounded-md shrink-0 cursor-pointer"
+                        onClick={(e) => handleSendOtp(e)}
+                        className="h-8.5 px-3 bg-[#0092b3] hover:bg-[#007d99] text-white text-[10px] font-bold rounded-md shrink-0 cursor-pointer transition-all"
                       >
-                        {otpLoading ? <RefreshCw className="h-3 w-3 animate-spin" /> : otpSent ? 'Resend' : 'Send OTP'}
+                        {otpLoading && !otpSent ? (
+                          <RefreshCw className="h-3 w-3 animate-spin" />
+                        ) : otpSent ? (
+                          'OTP Sent'
+                        ) : (
+                          'Send OTP'
+                        )}
                       </Button>
                     )}
                   </div>
 
-                  {otpSent && !otpVerified && (
-                    <div className="space-y-1 pt-1 animate-in fade-in">
-                      <div className="flex gap-2">
-                        <Input
-                          {...registerRegister('otp')}
-                          placeholder="Enter 6-digit OTP"
-                          className="h-8.5 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-semibold text-xs rounded-md px-2.5 flex-1"
-                        />
-                        <Button
-                          type="button"
-                          disabled={otpLoading}
-                          onClick={handleVerifyOtp}
-                          className="h-8.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold rounded-md shrink-0 cursor-pointer"
-                        >
-                          Verify OTP
-                        </Button>
-                      </div>
-                      {backendOtp && (
-                        <p className="text-[10px] text-cyan-200 font-mono">
-                          Auto-detected Code: <span className="font-bold underline cursor-pointer" onClick={() => setValueRegister('otp', backendOtp)}>{backendOtp}</span>
-                        </p>
-                      )}
-                    </div>
-                  )}
                   {registerErrors.mobile && (
                     <p className="text-[9px] font-bold text-rose-300">{registerErrors.mobile.message}</p>
+                  )}
+
+                  {/* 6 OTP Boxes Section when OTP is Sent */}
+                  {otpSent && !otpVerified && (
+                    <div className="space-y-2.5 pt-2 border-t border-white/10 animate-in fade-in">
+                      <label className="text-[10px] font-bold text-slate-200 block text-center">
+                        Enter 6-Digit Verification Code
+                      </label>
+
+                      {/* 6 OTP Input Boxes */}
+                      <div className="flex items-center justify-center gap-1.5 sm:gap-2">
+                        {otpDigits.map((digit, idx) => (
+                          <input
+                            key={idx}
+                            ref={(el) => {
+                              otpInputRefs.current[idx] = el
+                            }}
+                            type="text"
+                            inputMode="numeric"
+                            pattern="[0-9]*"
+                            maxLength={1}
+                            value={digit}
+                            onChange={(e) => handleOtpDigitChange(idx, e.target.value)}
+                            onKeyDown={(e) => handleOtpKeyDown(idx, e)}
+                            onPaste={handleOtpPaste}
+                            className="w-9 h-10 sm:w-10 sm:h-11 bg-white border border-slate-300 text-slate-900 font-black text-base sm:text-lg text-center rounded-lg shadow-xs focus:bg-white focus:border-[#0092b3] focus:ring-2 focus:ring-[#0092b3]/40 outline-none transition-all"
+                          />
+                        ))}
+                      </div>
+
+                      {/* Verify OTP Button */}
+                      <Button
+                        type="button"
+                        disabled={otpLoading || otpDigits.join('').length < 6}
+                        onClick={handleVerifyOtp}
+                        className="w-full h-8.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-lg shadow-sm cursor-pointer transition-all flex items-center justify-center gap-1.5"
+                      >
+                        {otpLoading ? (
+                          <span className="flex items-center gap-1.5">
+                            <RefreshCw className="h-3 w-3 animate-spin" /> Verifying OTP...
+                          </span>
+                        ) : (
+                          <span>Verify OTP</span>
+                        )}
+                      </Button>
+
+                      {/* Resend OTP in 60s / Resend Button */}
+                      <div className="text-center pt-0.5">
+                        {countdown > 0 ? (
+                          <p className="text-[11px] font-semibold text-slate-300">
+                            Resend OTP in <span className="font-extrabold text-cyan-300">{countdown}s</span>
+                          </p>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={otpLoading}
+                            onClick={(e) => handleResendOtp(e)}
+                            className="text-xs font-bold text-cyan-300 hover:text-white underline cursor-pointer transition-colors inline-flex items-center gap-1"
+                          >
+                            <RotateCcw className="h-3 w-3" /> Resend OTP
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   )}
                 </div>
 
                 {/* 3. Email */}
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-white block">Email Address *</label>
+                  <label className="text-[10px] font-bold text-white block">
+                    Email Address <span className="text-rose-500 font-bold">*</span>
+                  </label>
                   <Input
                     {...registerRegister('email')}
                     type="email"
@@ -703,7 +902,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
 
                 {/* 4. Password */}
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-white block">Password *</label>
+                  <label className="text-[10px] font-bold text-white block">
+                    Password <span className="text-rose-500 font-bold">*</span>
+                  </label>
                   <Input
                     {...registerRegister('password')}
                     type="password"
@@ -723,10 +924,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
                 >
                   {isLoading ? (
                     <span className="flex items-center gap-2">
-                      <RefreshCw className="h-4 w-4 animate-spin" /> REGISTERING ON BACKEND...
+                      <RefreshCw className="h-4 w-4 animate-spin" /> REGISTERING...
                     </span>
                   ) : (
-                    <span>COMPLETE REGISTRATION & SIGN IN</span>
+                    <span>COMPLETE REGISTRATION & LOG IN</span>
                   )}
                 </Button>
               </form>
@@ -802,7 +1003,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
                   onClick={() => setAuthMode('login')}
                   className="w-full text-center text-xs font-bold text-slate-300 hover:text-white pt-1"
                 >
-                  ← Back to Sign In
+                  ← Back to Login
                 </button>
               </div>
             )}

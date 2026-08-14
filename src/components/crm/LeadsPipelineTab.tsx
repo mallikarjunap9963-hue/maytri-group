@@ -1,62 +1,106 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import {
-  KanbanSquare,
-  Table as TableIcon,
   Plus,
   Phone,
-  Building2,
-  ChevronRight,
   Calendar,
-  UserCheck,
+  Search,
+  Users,
+  LayoutDashboard,
+  Eye,
+  Edit3,
+  CheckCircle2,
+  X,
+  RefreshCw,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
-import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '@/components/ui/table'
+import { Card } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import type { Lead } from '@/data/crmData'
-import { MOCK_LEADS } from '@/data/crmData'
+import { ApiService } from '@/services/apiService'
+import { MiniLoader } from '@/components/common/MiniLoader'
+import { LeadDetailPage } from '@/components/crm/LeadDetailPage'
 import { cn } from '@/lib/utils'
 
 interface LeadsPipelineTabProps {
-  searchQuery: string
-  selectedProject: string
-  onOpenAddLead: () => void
-  onScheduleVisitForLead: (lead: Lead) => void
+  searchQuery?: string
+  selectedProject?: string
+  onOpenAddLead?: () => void
+  onScheduleVisitForLead?: (lead: Lead) => void
+  onNavigateToDashboard?: () => void
+  refreshKey?: number
 }
 
 const STAGES: Lead['stage'][] = [
-  'New Inquiry',
-  'Site Visit Scheduled',
-  'Token / Negotiation',
-  'Loan Processing',
-  'Booked',
+  'New',
+  'Contacted',
+  'Follow Up',
+  'Interested',
+  'Converted',
   'Lost',
 ]
 
-const STAGE_BADGES: Record<Lead['stage'], any> = {
-  'New Inquiry': 'info',
-  'Site Visit Scheduled': 'purple',
-  'Token / Negotiation': 'default',
-  'Loan Processing': 'secondary',
-  Booked: 'success',
-  Lost: 'destructive',
+const STAGE_CONFIG: Record<
+  string,
+  { label: string; badgeClass: string }
+> = {
+  New: {
+    label: 'New',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  },
+  Contacted: {
+    label: 'Contacted',
+    badgeClass: 'bg-cyan-50 text-cyan-700 border-cyan-200',
+  },
+  'Follow Up': {
+    label: 'Follow Up',
+    badgeClass: 'bg-purple-50 text-purple-700 border-purple-200',
+  },
+  Interested: {
+    label: 'Interested',
+    badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
+  },
+  Converted: {
+    label: 'Converted',
+    badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+  },
+  Lost: {
+    label: 'Lost',
+    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+  },
 }
 
-import { useEffect } from 'react'
-import { ApiService } from '@/services/apiService'
-import { Loader2 } from 'lucide-react'
-
 export const LeadsPipelineTab: React.FC<LeadsPipelineTabProps> = ({
-  searchQuery,
-  selectedProject,
+  searchQuery: externalSearch = '',
+  selectedProject = 'ALL',
   onOpenAddLead,
   onScheduleVisitForLead,
+  onNavigateToDashboard,
+  refreshKey,
 }) => {
   const [leads, setLeads] = useState<Lead[]>([])
   const [loading, setLoading] = useState<boolean>(true)
-  const [viewMode, setViewMode] = useState<'kanban' | 'table'>('kanban')
   const [stageFilter, setStageFilter] = useState<string>('ALL')
+  const [internalSearch, setInternalSearch] = useState<string>('')
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null)
+  const [currentPage, setCurrentPage] = useState(1)
+  const pageSize = 10
+
+  // Edit Lead Modal State
+  const [editingLead, setEditingLead] = useState<Lead | null>(null)
+  const [editStatus, setEditStatus] = useState<Lead['stage']>('New Inquiry')
+  const [editName, setEditName] = useState<string>('')
+  const [editPhone, setEditPhone] = useState<string>('')
+  const [editFollowUp, setEditFollowUp] = useState<string>('')
+  const [editNotes, setEditNotes] = useState<string>('')
+  const [isSavingEdit, setIsSavingEdit] = useState<boolean>(false)
 
   useEffect(() => {
     let isMounted = true
@@ -72,342 +116,480 @@ export const LeadsPipelineTab: React.FC<LeadsPipelineTabProps> = ({
     return () => {
       isMounted = false
     }
-  }, [])
+  }, [refreshKey])
 
-  // Filter leads by search query, project, and stage
-  const filteredLeads = leads.filter((lead) => {
-    const matchesSearch =
-      lead.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      lead.phone.includes(searchQuery) ||
-      lead.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      lead.id.toLowerCase().includes(searchQuery.toLowerCase())
+  const effectiveSearch = (externalSearch || internalSearch).toLowerCase().trim()
 
-    const matchesProject = selectedProject === 'ALL' || lead.project === selectedProject
-    const matchesStage = stageFilter === 'ALL' || lead.stage === stageFilter
+  // Filter and deduplicate leads by search query, project, and status
+  const filteredLeads = React.useMemo(() => {
+    const seen = new Set<string>()
+    return leads
+      .filter((lead) => {
+        const cleanPhone = lead.phone ? lead.phone.replace(/[^0-9]/g, '').slice(-10) : ''
+        const key = `${lead.id}-${cleanPhone || lead.name}`
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      })
+      .filter((lead) => {
+        const matchesSearch =
+          !effectiveSearch ||
+          lead.name.toLowerCase().includes(effectiveSearch) ||
+          lead.phone.includes(effectiveSearch) ||
+          lead.email.toLowerCase().includes(effectiveSearch) ||
+          lead.id.toLowerCase().includes(effectiveSearch) ||
+          lead.project.toLowerCase().includes(effectiveSearch) ||
+          (lead.requirement && lead.requirement.toLowerCase().includes(effectiveSearch))
 
-    return matchesSearch && matchesProject && matchesStage
-  })
+        const matchesProject = selectedProject === 'ALL' || lead.project === selectedProject
+        const matchesStage = stageFilter === 'ALL' || lead.stage === stageFilter
 
-  if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center py-20 text-slate-800 space-y-3">
-        <Loader2 className="h-8 w-8 animate-spin text-[#2a94b5]" />
-        <p className="text-xs font-bold">Fetching lead pipeline from API...</p>
-      </div>
-    )
-  }
+        return matchesSearch && matchesProject && matchesStage
+      })
+  }, [leads, effectiveSearch, selectedProject, stageFilter])
 
-  // Move lead stage helper
-  const handleMoveStage = (leadId: string, newStage: Lead['stage']) => {
+  const totalPages = Math.ceil(filteredLeads.length / pageSize) || 1
+  const paginatedLeads = filteredLeads.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [effectiveSearch, selectedProject, stageFilter])
+
+  // Move lead stage helper and sync with backend
+  const handleMoveStage = async (leadId: string, newStage: Lead['stage']) => {
+    const targetLead = leads.find((l) => l.id === leadId)
     setLeads((prev) =>
       prev.map((l) =>
         l.id === leadId
           ? {
               ...l,
               stage: newStage,
-              lastActivity: `Moved stage to ${newStage} on ${new Date().toISOString().split('T')[0]}`,
+              lastActivity: `Moved stage to ${newStage}`,
             }
           : l
       )
     )
+
+    if (selectedLead && selectedLead.id === leadId) {
+      setSelectedLead((prev) => (prev ? { ...prev, stage: newStage } : null))
+    }
+
+    const numericId = targetLead?.rawId ? Number(targetLead.rawId) : Number(leadId.replace(/\D/g, ''))
+    if (numericId && !isNaN(numericId)) {
+      try {
+        await ApiService.updateLead(numericId, { status: newStage })
+      } catch (err) {
+        console.warn('Failed to sync lead stage to backend:', err)
+      }
+    }
+  }
+
+  // Open Edit Modal
+  const handleOpenEdit = (lead: Lead) => {
+    setEditingLead(lead)
+    setEditStatus(lead.stage)
+    setEditName(lead.name)
+    setEditPhone(lead.phone)
+    setEditFollowUp(lead.follow_up_date || '')
+    setEditNotes(lead.requirement || lead.notes || '')
+  }
+
+  // Submit Lead Edit
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editingLead) return
+    setIsSavingEdit(true)
+
+    const numericId = editingLead.rawId ? Number(editingLead.rawId) : Number(editingLead.id.replace(/\D/g, ''))
+    try {
+      if (numericId && !isNaN(numericId)) {
+        await ApiService.updateLead(numericId, {
+          status: editStatus,
+          customer_name: editName,
+          mobile: editPhone,
+          requirement: editNotes,
+        })
+      }
+
+      setLeads((prev) =>
+        prev.map((l) =>
+          l.id === editingLead.id
+            ? {
+                ...l,
+                name: editName,
+                phone: editPhone,
+                stage: editStatus,
+                requirement: editNotes,
+                notes: editNotes,
+              }
+            : l
+        )
+      )
+
+      if (selectedLead && selectedLead.id === editingLead.id) {
+        setSelectedLead((prev) =>
+          prev
+            ? {
+                ...prev,
+                name: editName,
+                phone: editPhone,
+                stage: editStatus,
+                requirement: editNotes,
+                notes: editNotes,
+              }
+            : null
+        )
+      }
+
+      setEditingLead(null)
+    } catch (err) {
+      console.warn('Failed to update lead:', err)
+    } finally {
+      setIsSavingEdit(false)
+    }
+  }
+
+  if (loading) {
+    return <MiniLoader />
+  }
+
+  // Render Full Page Lead Details View if a lead is selected
+  if (selectedLead) {
+    return (
+      <LeadDetailPage
+        lead={selectedLead}
+        onBack={() => setSelectedLead(null)}
+        onNavigateToDashboard={onNavigateToDashboard}
+        onUpdateLeadStage={(id, stage) => {
+          handleMoveStage(id, stage)
+        }}
+        onScheduleVisit={onScheduleVisitForLead}
+      />
+    )
   }
 
   return (
-    <div className="space-y-5 text-slate-800">
-      {/* Action Header & View Switcher */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white border border-slate-200 p-4 rounded-lg">
-        <div>
-          <h2 className="text-lg font-semibold text-slate-900 flex items-center gap-2">
-            Lead Pipeline & Enquiries
-          </h2>
-          <p className="text-xs text-slate-500 font-normal">
-            Manage prospective home buyers from inquiry to booking.
-          </p>
+    <div className="space-y-4 font-sans text-slate-800 animate-in fade-in duration-200">
+      {/* INTEGRATED CLEAN TOOLBAR */}
+      <div className="bg-white p-3.5 px-4 rounded-2xl border border-slate-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        {/* Left Side: Back to Dashboard & Search Bar */}
+        <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+          {onNavigateToDashboard && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onNavigateToDashboard}
+              className="h-9 px-3 border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-xs rounded-xl gap-1.5 cursor-pointer shadow-2xs shrink-0"
+            >
+              <LayoutDashboard className="h-3.5 w-3.5 text-[#0092b3]" />
+              <span>Dashboard</span>
+            </Button>
+          )}
+
+          {/* Search Bar */}
+          <div className="relative w-full sm:w-72">
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <input
+              type="text"
+              value={internalSearch}
+              onChange={(e) => setInternalSearch(e.target.value)}
+              placeholder="Search leads by name, phone, project..."
+              className="w-full h-9 pl-9 pr-8 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#0092b3] focus:bg-white"
+            />
+            {internalSearch && (
+              <button
+                onClick={() => setInternalSearch('')}
+                className="absolute right-3 top-2 text-xs font-bold text-slate-400 hover:text-slate-700"
+              >
+                ✕
+              </button>
+            )}
+          </div>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
-          {/* Stage Filter */}
+        <div className="flex flex-wrap items-center gap-2.5 justify-between sm:justify-end">
+          {/* Status Filter */}
           <select
             value={stageFilter}
             onChange={(e) => setStageFilter(e.target.value)}
-            className="h-8 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-[#2a94b5] cursor-pointer"
+            className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 focus:outline-none focus:ring-1 focus:ring-[#0092b3] cursor-pointer"
           >
-            <option value="ALL">All Pipeline Stages</option>
+            <option value="ALL">All Status ({leads.length})</option>
             {STAGES.map((s) => (
               <option key={s} value={s}>
-                {s}
+                {s} ({leads.filter((l) => l.stage === s).length})
               </option>
             ))}
           </select>
 
-          {/* Toggle View */}
-          <div className="flex items-center rounded-md border border-slate-200 bg-slate-50 p-0.5">
-            <button
-              onClick={() => setViewMode('kanban')}
-              className={cn(
-                'flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer',
-                viewMode === 'kanban'
-                  ? 'bg-[#2a94b5] text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              )}
+          {/* Add Prospective Buyer */}
+          {onOpenAddLead && (
+            <Button
+              onClick={onOpenAddLead}
+              className="h-9 px-3.5 bg-[#0092b3] hover:bg-[#007d99] text-white font-extrabold text-xs gap-1.5 rounded-xl shadow-2xs cursor-pointer"
             >
-              <KanbanSquare className="h-3.5 w-3.5" /> Pipeline Board
-            </button>
-            <button
-              onClick={() => setViewMode('table')}
-              className={cn(
-                'flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer',
-                viewMode === 'table'
-                  ? 'bg-[#2a94b5] text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              )}
-            >
-              <TableIcon className="h-3.5 w-3.5" /> Data Grid ({filteredLeads.length})
-            </button>
-          </div>
-
-          <Button onClick={onOpenAddLead} variant="default" size="sm" className="gap-1.5 h-8 text-xs font-medium bg-[#2a94b5] hover:bg-[#237d99] text-white">
-            <Plus className="h-3.5 w-3.5" /> Add Lead
-          </Button>
+              <Plus className="h-4 w-4" />
+              <span>Add Prospective Buyer</span>
+            </Button>
+          )}
         </div>
       </div>
 
-      {/* KANBAN BOARD VIEW */}
-      {viewMode === 'kanban' ? (
-        <div className="flex items-start gap-4 overflow-x-auto pb-4 w-full min-w-0">
-          {STAGES.map((stage) => {
-            const stageLeads = filteredLeads.filter((l) => l.stage === stage)
+      {/* EXACT DARK TABLE VIEW AS REQUESTED */}
+      {filteredLeads.length === 0 ? (
+        <Card className="border border-slate-200 shadow-2xs bg-white rounded-2xl p-12 text-center space-y-3">
+          <div className="h-12 w-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+            <Users className="h-6 w-6" />
+          </div>
+          <div className="space-y-1">
+            <h3 className="text-sm font-bold text-slate-900">No Prospective Buyer Leads Found</h3>
+            <p className="text-xs text-slate-500 max-w-sm mx-auto font-medium">
+              {effectiveSearch
+                ? 'No leads matched your search keyword.'
+                : 'Click "Add Prospective Buyer" to record a new buyer inquiry.'}
+            </p>
+          </div>
+          {onOpenAddLead && (
+            <Button
+              onClick={onOpenAddLead}
+              size="sm"
+              className="h-8.5 px-3.5 bg-[#0092b3] hover:bg-[#007d99] text-white font-bold text-xs gap-1.5 rounded-xl shadow-2xs cursor-pointer inline-flex mt-1"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Add Prospective Buyer</span>
+            </Button>
+          )}
+        </Card>
+      ) : (
+        <Card className="rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse min-w-[820px]">
+              <thead>
+                <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <th className="py-4 px-6">CUSTOMER INFO</th>
+                  <th className="py-4 px-5">PROJECT</th>
+                  <th className="py-4 px-5">STATUS</th>
+                  <th className="py-4 px-5">ASSIGNED TO</th>
+                  <th className="py-4 px-5">FOLLOW UP</th>
+                  <th className="py-4 px-6 text-right">ACTIONS</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
+                {paginatedLeads.map((lead) => {
+                  const stageConfig = STAGE_CONFIG[lead.stage] || {
+                    label: lead.stage || 'New',
+                    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                  }
 
-            return (
-              <div
-                key={stage}
-                className="flex flex-col rounded-lg border border-slate-200 bg-slate-50/70 p-3 w-72 shrink-0"
-              >
-                {/* Column Header */}
-                <div className="flex items-center justify-between pb-2 border-b border-slate-300 mb-2.5">
-                  <span className="font-bold text-xs text-slate-900 font-outfit">
-                    {stage}
-                  </span>
-                  <span className="flex h-4 min-w-[16px] px-1.5 items-center justify-center rounded bg-slate-200 text-[10px] font-bold text-slate-900">
-                    {stageLeads.length}
-                  </span>
-                </div>
-
-                {/* Lead Cards List */}
-                <div className="space-y-2.5 flex-1 overflow-y-auto max-h-[600px] pr-0.5">
-                  {stageLeads.map((lead) => (
-                      <div
-                        key={lead.id}
-                        onClick={() => setSelectedLead(lead)}
-                        className="group relative rounded-lg border border-slate-300 bg-white p-3 shadow-xs transition-all hover:border-[#2a94b5] cursor-pointer"
-                      >
-                        <div className="flex items-start justify-between">
-                          <span className="text-[10px] font-mono text-[#2a94b5] font-bold">
-                            {lead.id}
-                          </span>
-                          <Badge variant="outline" className="text-[9px] px-1 font-bold text-slate-900 border-slate-300">
-                            {lead.source}
-                          </Badge>
+                  return (
+                    <tr
+                      key={lead.id}
+                      className="hover:bg-slate-50/80 transition-colors"
+                    >
+                      {/* CUSTOMER INFO */}
+                      <td className="py-4 px-6">
+                        <div>
+                          <p className="font-bold text-sm text-slate-900">{lead.name}</p>
+                          <p className="text-xs text-slate-500 font-medium mt-0.5">{lead.phone || '-'}</p>
                         </div>
+                      </td>
 
-                        <h4 className="font-bold text-xs text-slate-900 group-hover:text-[#2a94b5] transition-colors mt-1">
-                          {lead.name}
-                        </h4>
+                      {/* PROJECT */}
+                      <td className="py-4 px-5 text-xs font-semibold text-slate-800">
+                        {lead.project || '-'}
+                      </td>
 
-                        <div className="mt-2 space-y-1 text-xs">
-                          <p className="font-bold text-slate-900 flex items-center gap-1 text-[11px]">
-                            <Building2 className="h-3 w-3 text-[#2a94b5]" />
-                            {lead.project}
-                          </p>
-                          <div className="flex items-center justify-between text-[10px] text-slate-900 font-semibold">
-                            <span>{lead.unitType}</span>
-                            <span className="font-bold text-slate-900">
-                              {lead.budget}
-                            </span>
-                          </div>
-                        </div>
+                      {/* STATUS */}
+                      <td className="py-4 px-5">
+                        <span
+                          className={cn(
+                            'inline-flex items-center px-3 py-1 rounded-full text-xs font-bold border',
+                            stageConfig.badgeClass
+                          )}
+                        >
+                          {stageConfig.label}
+                        </span>
+                      </td>
 
-                        <div className="mt-2.5 pt-2 border-t border-slate-200 flex items-center justify-between text-[10px] text-slate-900 font-semibold">
-                          <span className="flex items-center gap-1 text-slate-900">
-                            <UserCheck className="h-3 w-3 text-[#2a94b5]" />
-                            {lead.assignedTo.split(' ')[0]}
-                          </span>
+                      {/* ASSIGNED TO */}
+                      <td className="py-4 px-5 text-xs text-slate-700 font-medium">
+                        {lead.assignedTo || lead.source || '-'}
+                      </td>
+
+                      {/* FOLLOW UP */}
+                      <td className="py-4 px-5 text-xs text-slate-700 font-medium whitespace-nowrap">
+                        {lead.follow_up_date || '-'}
+                      </td>
+
+                      {/* ACTIONS */}
+                      <td className="py-4 px-6 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedLead(lead)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer shadow-2xs"
+                          >
+                            <Eye className="h-3.5 w-3.5 text-slate-500" />
+                            <span>View</span>
+                          </button>
 
                           <button
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              onScheduleVisitForLead(lead)
-                            }}
-                            className="text-[#2a94b5] hover:underline font-bold flex items-center gap-0.5"
+                            type="button"
+                            onClick={() => handleOpenEdit(lead)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0092b3] hover:bg-[#007d99] text-white text-xs font-bold transition-colors cursor-pointer shadow-2xs"
                           >
-                            <Calendar className="h-3 w-3" /> Visit
+                            <Edit3 className="h-3.5 w-3.5 text-white" />
+                            <span>Edit</span>
                           </button>
                         </div>
-                      </div>
-                    ))}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      ) : (
-        /* TABLE VIEW */
-        <Card>
-          <CardContent className="p-0">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Lead ID</TableHead>
-                  <TableHead>Customer Name</TableHead>
-                  <TableHead>Project Interest</TableHead>
-                  <TableHead>Budget & Config</TableHead>
-                  <TableHead>Stage</TableHead>
-                  <TableHead>Source</TableHead>
-                  <TableHead>Sales Rep</TableHead>
-                  <TableHead>Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredLeads.map((lead) => (
-                  <TableRow key={lead.id} className="cursor-pointer hover:bg-slate-50">
-                    <TableCell className="font-mono text-xs font-semibold text-[#2a94b5]">
-                      {lead.id}
-                    </TableCell>
-                    <TableCell>
-                      <div>
-                        <p className="font-semibold text-xs text-slate-900">
-                          {lead.name}
-                        </p>
-                        <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5 font-normal">
-                          <Phone className="h-3 w-3 text-slate-400" /> {lead.phone}
-                        </p>
-                      </div>
-                    </TableCell>
-                    <TableCell className="font-medium text-xs text-slate-800">
-                      {lead.project}
-                    </TableCell>
-                    <TableCell>
-                      <p className="text-xs font-semibold text-slate-900">
-                        {lead.budget}
-                      </p>
-                      <p className="text-[10px] text-slate-500 font-normal">{lead.unitType}</p>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={STAGE_BADGES[lead.stage]} className="text-[10px] font-normal">
-                        {lead.stage}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-xs text-slate-600 font-normal">
-                      {lead.source}
-                    </TableCell>
-                    <TableCell className="text-xs text-slate-800 font-medium">
-                      {lead.assignedTo}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-1.5">
-                        <Button
-                          onClick={() => onScheduleVisitForLead(lead)}
-                          size="sm"
-                          variant="outline"
-                          className="h-7 text-[11px] font-medium border-slate-200 text-slate-700 hover:bg-slate-50"
-                        >
-                          Book Visit
-                        </Button>
-                        <Button
-                          onClick={() => setSelectedLead(lead)}
-                          size="sm"
-                          variant="ghost"
-                          className="h-7 w-7 p-0 text-slate-400 hover:text-slate-700"
-                        >
-                          <ChevronRight className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* TABLE PAGINATION FOOTER */}
+          {totalPages > 1 && (
+            <div className="p-3.5 px-6 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+              <p className="font-medium">
+                Showing <strong className="text-slate-900">{(currentPage - 1) * pageSize + 1} - {Math.min(currentPage * pageSize, filteredLeads.length)}</strong> of <strong className="text-slate-900">{filteredLeads.length}</strong> leads
+              </p>
+              <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200 shadow-2xs">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={currentPage === 1}
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  className="h-7 px-2.5 text-xs font-bold text-slate-700 disabled:opacity-40"
+                >
+                  Prev
+                </Button>
+                {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
+                  <button
+                    key={pageNum}
+                    onClick={() => setCurrentPage(pageNum)}
+                    className={`h-7 w-7 rounded-lg text-xs font-bold transition-colors ${
+                      currentPage === pageNum
+                        ? 'bg-[#0092b3] text-white shadow-xs'
+                        : 'text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    {pageNum}
+                  </button>
                 ))}
-              </TableBody>
-            </Table>
-          </CardContent>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={currentPage === totalPages}
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  className="h-7 px-2.5 text-xs font-bold text-slate-700 disabled:opacity-40"
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          )}
         </Card>
       )}
 
-      {/* LEAD DETAIL MODAL */}
-      {selectedLead && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
-          <Card className="w-full max-w-md border-slate-200 shadow-lg bg-white rounded-lg">
-            <CardHeader className="flex flex-row items-start justify-between pb-2 border-b border-slate-100">
-              <div>
-                <div className="flex items-center gap-2">
-                  <Badge variant={STAGE_BADGES[selectedLead.stage]} className="font-normal text-[10px]">
-                    {selectedLead.stage}
-                  </Badge>
-                  <span className="text-xs font-mono text-slate-400">{selectedLead.id}</span>
-                </div>
-                <CardTitle className="text-lg font-semibold mt-1 text-slate-900">{selectedLead.name}</CardTitle>
-                <CardDescription className="text-xs text-slate-500">Created on {selectedLead.createdDate}</CardDescription>
+      {/* EDIT LEAD MODAL */}
+      <Dialog open={!!editingLead} onOpenChange={(open) => !open && setEditingLead(null)}>
+        <DialogContent className="sm:max-w-md bg-white text-slate-900 border border-slate-200 rounded-2xl shadow-2xl p-6">
+          <DialogHeader>
+            <div className="flex items-center gap-2">
+              <div className="h-8 w-8 rounded-lg bg-[#0092b3]/10 text-[#0092b3] flex items-center justify-center font-bold">
+                <Edit3 className="h-4 w-4" />
               </div>
-              <button
-                onClick={() => setSelectedLead(null)}
-                className="text-slate-400 hover:text-slate-700 text-base font-bold"
+              <div>
+                <DialogTitle className="text-base font-bold text-slate-900">
+                  Edit Prospective Lead
+                </DialogTitle>
+                <DialogDescription className="text-xs text-slate-500">
+                  Update customer status and requirements in live CRM
+                </DialogDescription>
+              </div>
+            </div>
+          </DialogHeader>
+
+          <form onSubmit={handleSaveEdit} className="space-y-3.5 text-xs text-slate-800 pt-2">
+            <div>
+              <label className="font-bold text-slate-700 block mb-1">Customer Full Name</label>
+              <Input
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                required
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <div>
+              <label className="font-bold text-slate-700 block mb-1">Mobile Phone</label>
+              <Input
+                value={editPhone}
+                onChange={(e) => setEditPhone(e.target.value)}
+                required
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <div>
+              <label className="font-bold text-slate-700 block mb-1">Lead Status</label>
+              <select
+                value={editStatus}
+                onChange={(e) => setEditStatus(e.target.value as Lead['stage'])}
+                className="w-full h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold"
               >
-                ✕
-              </button>
-            </CardHeader>
-            <CardContent className="space-y-3 pt-3 text-xs text-slate-700">
-              <div className="grid grid-cols-2 gap-2 bg-slate-50 p-2.5 rounded border border-slate-100">
-                <div>
-                  <span className="text-slate-400 block text-[10px]">Phone</span>
-                  <a
-                    href={`tel:${selectedLead.phone}`}
-                    className="font-medium text-[#2a94b5] hover:underline flex items-center gap-1 text-xs"
-                  >
-                    <Phone className="h-3 w-3" /> {selectedLead.phone}
-                  </a>
-                </div>
-                <div>
-                  <span className="text-slate-400 block text-[10px]">Email</span>
-                  <span className="font-medium text-slate-800 truncate block">
-                    {selectedLead.email}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block text-[10px]">Project</span>
-                  <span className="font-medium text-slate-800">
-                    {selectedLead.project} ({selectedLead.unitType})
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block text-[10px]">Budget</span>
-                  <span className="font-medium text-[#2a94b5]">
-                    {selectedLead.budget}
-                  </span>
-                </div>
-              </div>
+                {STAGES.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-              <div>
-                <span className="text-slate-500 font-medium block mb-1">Customer Notes</span>
-                <p className="p-2.5 rounded border border-slate-100 bg-white text-slate-600 leading-normal text-xs">
-                  {selectedLead.notes}
-                </p>
-              </div>
+            <div>
+              <label className="font-bold text-slate-700 block mb-1">Requirement Notes</label>
+              <textarea
+                value={editNotes}
+                onChange={(e) => setEditNotes(e.target.value)}
+                rows={2}
+                placeholder="Buyer preferences, unit size, budget remarks..."
+                className="w-full p-2.5 rounded-lg border border-slate-300 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-[#0092b3]"
+              />
+            </div>
 
-              <div className="pt-2 flex items-center justify-between border-t border-slate-100">
-                <Button
-                  onClick={() => {
-                    const l = selectedLead
-                    setSelectedLead(null)
-                    onScheduleVisitForLead(l)
-                  }}
-                  variant="default"
-                  className="w-full font-medium h-9 bg-[#2a94b5] hover:bg-[#237d99] text-white text-xs"
-                >
-                  <Calendar className="h-3.5 w-3.5 mr-1.5" /> Schedule Site Visit
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
+            <DialogFooter className="pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setEditingLead(null)}
+                className="h-8.5 text-xs font-bold"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={isSavingEdit}
+                className="h-8.5 bg-[#0092b3] hover:bg-[#007d99] text-white font-bold text-xs gap-1.5"
+              >
+                {isSavingEdit ? (
+                  <>
+                    <RefreshCw className="h-3.5 w-3.5 animate-spin" /> Saving...
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Save Changes
+                  </>
+                )}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
+
+export default LeadsPipelineTab

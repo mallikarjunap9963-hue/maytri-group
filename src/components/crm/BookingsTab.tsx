@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import type { Booking } from '@/data/crmData'
 import { ApiService } from '@/services/apiService'
+import { MiniLoader } from '@/components/common/MiniLoader'
 
 interface BookingsTabProps {
   selectedProject: string
@@ -42,12 +43,7 @@ export const BookingsTab: React.FC<BookingsTabProps> = ({ selectedProject }) => 
   })
 
   if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center py-20 text-slate-800 space-y-3">
-        <Loader2 className="h-8 w-8 animate-spin text-[#2a94b5]" />
-        <p className="text-xs font-bold">Fetching booking records & payment milestones from API...</p>
-      </div>
-    )
+    return <MiniLoader />
   }
 
   return (

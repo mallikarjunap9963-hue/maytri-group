@@ -42,76 +42,8 @@ export interface LeadActivity {
   validityPeriod: string
 }
 
-const INITIAL_ACTIVITIES: LeadActivity[] = [
-  {
-    id: 'act-1',
-    name: 'K. V. Subba Rao',
-    email: 'subbarao.k@gmail.com',
-    phone: '+91 98480 11223',
-    sellDoLeadId: 'SD-8841',
-    project: 'Ambhuja By Maytri',
-    channelPartner: 'DEVARAKONDA NAGESHWARA CHARI',
-    leadStage: 'New Inquiry',
-    leadStatus: 'Active',
-    registeredAt: '03 Aug 2026, 10:30 AM',
-    validityPeriod: '30 Days (28 Left)',
-  },
-  {
-    id: 'act-2',
-    name: 'Priya Sundaram',
-    email: 'priya.s@yahoo.com',
-    phone: '+91 97001 22334',
-    sellDoLeadId: 'SD-8842',
-    project: 'Maytri Heights',
-    channelPartner: 'kandukuri vijaya mohan',
-    leadStage: 'Site Visit Scheduled',
-    leadStatus: 'Active',
-    registeredAt: '02 Aug 2026, 02:15 PM',
-    validityPeriod: '30 Days (27 Left)',
-  },
-  {
-    id: 'act-3',
-    name: 'Venkatesh Naidu',
-    email: 'v.naidu@gmail.com',
-    phone: '+91 99123 44556',
-    sellDoLeadId: 'SD-8843',
-    project: 'Maytri Grand Villas',
-    channelPartner: 'Rona Sahoo (3M Estate)',
-    leadStage: 'Token / Negotiation',
-    leadStatus: 'Active',
-    registeredAt: '01 Aug 2026, 11:00 AM',
-    validityPeriod: '45 Days (42 Left)',
-  },
-  {
-    id: 'act-4',
-    name: 'Srinivas Reddy',
-    email: 'srinivas.reddy@techmail.com',
-    phone: '+91 98765 88990',
-    sellDoLeadId: 'SD-8844',
-    project: 'Maytri Susheela Kuteer',
-    channelPartner: 'DEVARAKONDA NAGESHWARA CHARI',
-    leadStage: 'Booked',
-    leadStatus: 'Converted',
-    registeredAt: '28 Jul 2026, 04:45 PM',
-    validityPeriod: 'Completed',
-  },
-  {
-    id: 'act-5',
-    name: 'Deepika Sen',
-    email: 'deepika.sen@corp.in',
-    phone: '+91 96543 21098',
-    sellDoLeadId: 'SD-8845',
-    project: 'Maytri Kuteer',
-    channelPartner: 'Srikanth Verma',
-    leadStage: 'New Inquiry',
-    leadStatus: 'Under Review',
-    registeredAt: '03 Aug 2026, 09:10 AM',
-    validityPeriod: '30 Days (29 Left)',
-  },
-]
-
 export const LeadActivitiesTab: React.FC = () => {
-  const [activities, setActivities] = useState<LeadActivity[]>(INITIAL_ACTIVITIES)
+  const [activities, setActivities] = useState<LeadActivity[]>([])
   const [isAddNoteOpen, setIsAddNoteOpen] = useState(false)
   const [selectedLeadId, setSelectedLeadId] = useState<number>(1)
   const [activityType, setActivityType] = useState('Call Note')
@@ -124,20 +56,22 @@ export const LeadActivitiesTab: React.FC = () => {
       try {
         const res = await ApiService.getLeads()
         if (res && res.length > 0) {
-          const mapped: LeadActivity[] = res.map((l, idx) => ({
-            id: `act-api-${idx + 1}`,
+          const mapped: LeadActivity[] = res.map((l) => ({
+            id: `act-api-${l.id}`,
             name: l.name,
-            email: l.email,
-            phone: l.phone,
-            sellDoLeadId: `SD-${8840 + idx + 1}`,
-            project: l.project,
-            channelPartner: l.assignedTo || 'DEVARAKONDA NAGESHWARA CHARI',
+            email: l.email || '-',
+            phone: l.phone || '-',
+            sellDoLeadId: String(l.rawId ? `LD-${l.rawId}` : l.id),
+            project: l.project || '-',
+            channelPartner: l.assignedTo || l.source || 'Channel Partner',
             leadStage: l.stage,
-            leadStatus: 'Active',
-            registeredAt: l.createdDate || '03 Aug 2026',
-            validityPeriod: '30 Days (29 Left)',
+            leadStatus: l.stage === 'Booked' ? 'Converted' : l.stage === 'Lost' ? 'Expired' : 'Active',
+            registeredAt: l.createdDate || '-',
+            validityPeriod: l.lastActivity || '-',
           }))
           setActivities(mapped)
+        } else {
+          setActivities([])
         }
       } catch (err) {
         console.warn('Leads query:', err)
@@ -249,7 +183,14 @@ export const LeadActivitiesTab: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-normal text-slate-700">
-              {activities.map((act, idx) => (
+              {activities.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="py-12 text-center text-slate-400 font-medium text-xs">
+                    No lead activities recorded. Click "Log Activity Note" above to log a new activity.
+                  </td>
+                </tr>
+              ) : (
+                activities.map((act, idx) => (
                 <tr
                   key={act.id}
                   className={`hover:bg-slate-50/80 transition-colors ${
@@ -331,7 +272,7 @@ export const LeadActivitiesTab: React.FC = () => {
                     </div>
                   </td>
                 </tr>
-              ))}
+              )))}
             </tbody>
           </table>
         </CardContent>

@@ -11,4 +11,14 @@ export default defineConfig({
       '@': path.resolve(import.meta.dirname, './src'),
     },
   },
+  server: {
+    proxy: {
+      '/api': {
+        target: 'https://maytri-channel-partner-backend.onrender.com',
+        changeOrigin: true,
+        secure: false,
+      },
+    },
+  },
 })
+

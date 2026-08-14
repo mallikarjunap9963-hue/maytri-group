@@ -16,6 +16,8 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 
+import { ApiService } from '@/services/apiService'
+
 export interface UserAccount {
   id: string
   name: string
@@ -23,85 +25,43 @@ export interface UserAccount {
   phone: string
   sellDoLeadId: string
   payment: 'Yes' | 'No'
-  role: 'Channel Partner' | 'Sales Executive' | 'Senior Director' | 'CRM Manager'
+  role: string
   status: 'Confirmed' | 'Pending' | 'Disabled'
 }
 
-const INITIAL_USERS: UserAccount[] = [
-  {
-    id: 'usr-1',
-    name: 'DEVARAKONDA NAGESHWARA CHARI',
-    email: 'srivishwakarrma.associates@gmail.com',
-    phone: '+919618049309',
-    sellDoLeadId: '-',
-    payment: 'No',
-    role: 'Channel Partner',
-    status: 'Confirmed',
-  },
-  {
-    id: 'usr-2',
-    name: 'kandukuri vijaya mohan',
-    email: 'kandukurivijayamohan12345@gmail.com',
-    phone: '+919440482017',
-    sellDoLeadId: '-',
-    payment: 'No',
-    role: 'Channel Partner',
-    status: 'Confirmed',
-  },
-  {
-    id: 'usr-3',
-    name: 'Rona Sahoo (3M Estate)',
-    email: 'info@3mestate.com',
-    phone: '+919876543210',
-    sellDoLeadId: '-',
-    payment: 'No',
-    role: 'Channel Partner',
-    status: 'Confirmed',
-  },
-  {
-    id: 'usr-4',
-    name: 'Sai Kiran Goud',
-    email: 'saikiran@maytrigroup.in',
-    phone: '+919848012345',
-    sellDoLeadId: '-',
-    payment: 'Yes',
-    role: 'Senior Director',
-    status: 'Confirmed',
-  },
-  {
-    id: 'usr-5',
-    name: 'Ananya Rao',
-    email: 'ananya@maytrigroup.in',
-    phone: '+919876512345',
-    sellDoLeadId: '-',
-    payment: 'Yes',
-    role: 'Sales Executive',
-    status: 'Confirmed',
-  },
-  {
-    id: 'usr-6',
-    name: 'Vikram Reddy',
-    email: 'vikram.reddy@maytrigroup.in',
-    phone: '+919812345678',
-    sellDoLeadId: '-',
-    payment: 'Yes',
-    role: 'CRM Manager',
-    status: 'Confirmed',
-  },
-  {
-    id: 'usr-7',
-    name: 'Srikanth Verma',
-    email: 'srikanth.v@maytrigroup.in',
-    phone: '+919988776655',
-    sellDoLeadId: '-',
-    payment: 'No',
-    role: 'Channel Partner',
-    status: 'Confirmed',
-  },
-]
-
 export const UsersAccountsTab: React.FC = () => {
-  const [users, setUsers] = useState<UserAccount[]>(INITIAL_USERS)
+  const [users, setUsers] = useState<UserAccount[]>([])
+  const [loading, setLoading] = useState(false)
+
+  React.useEffect(() => {
+    async function loadUsers() {
+      setLoading(true)
+      try {
+        const res = await ApiService.getMyTeam()
+        if (res.ok && Array.isArray(res.data) && res.data.length > 0) {
+          const mapped: UserAccount[] = res.data.map((p: any, idx: number) => ({
+            id: String(p.id || `usr-${idx + 1}`),
+            name: p.user?.first_name ? `${p.user.first_name} ${p.user.last_name || ''}`.trim() : (p.company_name || `Partner #${p.id}`),
+            email: p.user?.email || '-',
+            phone: p.user?.mobile || '-',
+            sellDoLeadId: p.superior_code || '-',
+            payment: 'No',
+            role: p.partner_type || 'Channel Partner',
+            status: p.is_approved ? 'Confirmed' : 'Pending',
+          }))
+          setUsers(mapped)
+        } else {
+          setUsers([])
+        }
+      } catch (err) {
+        console.warn('Failed to load user accounts:', err)
+        setUsers([])
+      } finally {
+        setLoading(false)
+      }
+    }
+    loadUsers()
+  }, [])
 
   const handleDeleteUser = (id: string, name: string) => {
     if (confirm(`Are you sure you want to delete user account for "${name}"?`)) {
@@ -188,9 +148,8 @@ export const UsersAccountsTab: React.FC = () => {
               {users.map((user, idx) => (
                 <tr
                   key={user.id}
-                  className={`hover:bg-slate-50/80 transition-colors ${
-                    idx % 2 === 1 ? 'bg-slate-50/30' : 'bg-white'
-                  }`}
+                  className={`hover:bg-slate-50/80 transition-colors ${idx % 2 === 1 ? 'bg-slate-50/30' : 'bg-white'
+                    }`}
                 >
                   {/* Name / Email / Phone */}
                   <td className="py-3.5 px-5 space-y-0.5">

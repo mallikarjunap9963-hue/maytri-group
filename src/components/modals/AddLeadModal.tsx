@@ -10,7 +10,6 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { Lead, Project } from '@/data/crmData'
-import { PROJECTS } from '@/data/crmData'
 import { User, Sparkles, RefreshCw } from 'lucide-react'
 import { ApiService } from '@/services/apiService'
 
@@ -18,23 +17,26 @@ interface AddLeadModalProps {
   isOpen: boolean
   onClose: () => void
   onAddLead: (lead: Lead) => void
+  initialProjectName?: string
 }
 
 export const AddLeadModal: React.FC<AddLeadModalProps> = ({
   isOpen,
   onClose,
   onAddLead,
+  initialProjectName,
 }) => {
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [email, setEmail] = useState('')
   const [city, setCity] = useState('Hyderabad')
-  const [projectList, setProjectList] = useState<Project[]>(PROJECTS)
+  const [projectList, setProjectList] = useState<Project[]>([])
   const [selectedProjectId, setSelectedProjectId] = useState<number>(1)
   const [unitType, setUnitType] = useState('3 BHK')
   const [budget, setBudget] = useState('₹ 1.2 - 1.5 Cr')
   const [source, setSource] = useState<Lead['source']>('Website Direct')
   const [notes, setNotes] = useState('')
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   useEffect(() => {
@@ -42,47 +44,65 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({
       const projs = await ApiService.getProjects()
       if (projs && projs.length > 0) {
         setProjectList(projs)
+        let targetProj = projs[0]
+        if (initialProjectName) {
+          const match = projs.find(
+            (p) => p.name.toLowerCase() === initialProjectName.toLowerCase()
+          )
+          if (match) targetProj = match
+        }
+        const numericId = Number(targetProj.id.replace(/\D/g, '')) || Number(targetProj.rawId) || 1
+        setSelectedProjectId(numericId)
       }
     }
     if (isOpen) {
+      setErrorMessage(null)
       loadProjects()
     }
-  }, [isOpen])
+  }, [isOpen, initialProjectName])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    setErrorMessage(null)
     if (!name || !phone) {
-      alert('Please fill in Customer Name and Phone Number')
+      setErrorMessage('Please fill in Customer Name and Phone Number')
       return
     }
 
     setIsSubmitting(true)
-    const selectedProj = projectList.find((p) => Number(p.id.replace(/\D/g, '')) === selectedProjectId) || projectList[0]
+    const selectedProj =
+      projectList.find(
+        (p) => (Number(p.id.replace(/\D/g, '')) || Number(p.rawId)) === selectedProjectId
+      ) || projectList[0]
 
     try {
-      const created = await ApiService.createLead({
+      const res = await ApiService.createLead({
         name,
         phone,
-        email: email || `${name.toLowerCase().replace(/\s+/g, '.')}@gmail.com`,
-        project: selectedProj.name,
+        email: email || undefined,
+        city,
+        project: selectedProj?.name || 'Maytri Project',
         unitType,
         budget,
-        stage: 'New Inquiry',
+        stage: 'New',
         source,
-        assignedTo: 'Vikram Reddy',
-        notes: notes || 'Enquired via CRM fast-entry form.',
+        notes: notes || `${unitType} requirement - Budget: ${budget}`,
         project_id: selectedProjectId,
       })
 
-      onAddLead(created)
-      onClose()
-      // Reset
-      setName('')
-      setPhone('')
-      setEmail('')
-      setNotes('')
-    } catch {
-      onClose()
+      if (res.ok && res.data) {
+        onAddLead(res.data)
+        onClose()
+        // Reset form
+        setName('')
+        setPhone('')
+        setEmail('')
+        setNotes('')
+      } else {
+        setErrorMessage(res.error || 'Failed to create lead on backend. Please check inputs.')
+      }
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Error submitting lead to backend API.')
     } finally {
       setIsSubmitting(false)
     }
@@ -106,6 +126,12 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-3 py-1 text-xs font-normal text-slate-800">
+          {errorMessage && (
+            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold animate-in fade-in">
+              {errorMessage}
+            </div>
+          )}
+
           <div>
             <label className="font-semibold text-slate-800 block mb-1">
               Customer Full Name *
@@ -152,11 +178,17 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({
                 onChange={(e) => setSelectedProjectId(Number(e.target.value))}
                 className="w-full h-9 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-900"
               >
-                {projectList.map((p, idx) => (
-                  <option key={p.id} value={idx + 1}>
-                    {p.name}
-                  </option>
-                ))}
+                {projectList.length === 0 && (
+                  <option value={1}>No projects available</option>
+                )}
+                {projectList.map((p) => {
+                  const pid = Number(p.id.replace(/\D/g, '')) || Number(p.rawId) || 1
+                  return (
+                    <option key={p.id} value={pid}>
+                      {p.name}
+                    </option>
+                  )
+                })}
               </select>
             </div>
             <div>

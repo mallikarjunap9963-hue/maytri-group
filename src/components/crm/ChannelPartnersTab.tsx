@@ -43,66 +43,8 @@ export interface ChannelPartner {
   associatedUser: string
 }
 
-const INITIAL_PARTNERS: ChannelPartner[] = [
-  {
-    id: 'cp-1',
-    name: 'Mr. DEVARAKONDA NAGESHWARA CHARI',
-    vendorCode: 'DEVARA9309',
-    email: 'srivishwakarrma.associates@gmail.com',
-    phone: '+919618049309',
-    reraRegNo: '-',
-    city: 'Hyderabad',
-    status: 'Active',
-    associatedUser: 'DEVARAKONDA NAGESHWARA CHARI',
-  },
-  {
-    id: 'cp-2',
-    name: 'kandukuri vijaya mohan',
-    vendorCode: 'KANDUK2017',
-    email: 'KandukurivijayaMohan12345@Gmail.com',
-    phone: '+919440482017',
-    reraRegNo: '-',
-    city: 'Hyderabad',
-    status: 'Active',
-    associatedUser: 'kandukuri vijaya mohan',
-  },
-  {
-    id: 'cp-3',
-    name: 'Mrs. Rona Sahoo (3M Estate)',
-    vendorCode: 'RONASA5586',
-    email: 'info@3mestate.com',
-    phone: '+919154035586',
-    reraRegNo: 'A02500000140',
-    city: 'Hyderabad',
-    status: 'Active',
-    associatedUser: 'Rona Sahoo (3M Estate)',
-  },
-  {
-    id: 'cp-4',
-    name: 'Shree Balaji Realty Services',
-    vendorCode: 'BALAJI7710',
-    email: 'sales@balajirealty.com',
-    phone: '+919848099887',
-    reraRegNo: 'A02500000215',
-    city: 'Hyderabad',
-    status: 'Active',
-    associatedUser: 'Srikanth Verma',
-  },
-  {
-    id: 'cp-5',
-    name: 'Apex Homes & Lands',
-    vendorCode: 'APEXHM1120',
-    email: 'contact@apexhomes.in',
-    phone: '+919988771122',
-    reraRegNo: 'A02500000389',
-    city: 'Hyderabad',
-    status: 'Active',
-    associatedUser: 'Ananya Rao',
-  },
-]
-
 export const ChannelPartnersTab: React.FC = () => {
-  const [partners, setPartners] = useState<ChannelPartner[]>(INITIAL_PARTNERS)
+  const [partners, setPartners] = useState<ChannelPartner[]>([])
   const [loading, setLoading] = useState(false)
   const [isKycModalOpen, setIsKycModalOpen] = useState(false)
   const [kycLoading, setKycLoading] = useState(false)
@@ -113,16 +55,16 @@ export const ChannelPartnersTab: React.FC = () => {
   const [kycForm, setKycForm] = useState({
     partner_type: 'Individual Broker',
     superior_code: '',
-    company_name: 'Sri Vishwakarrma Associates',
-    address: 'Plot 42, Hitec City Main Rd, Madhapur',
-    city: 'Hyderabad',
+    company_name: '',
+    address: '',
+    city: '',
     state: 'Telangana',
-    pincode: '500081',
-    pan_number: 'ABCDE1234F',
-    aadhar_number: '998877665544',
-    bank_name: 'HDFC Bank',
-    bank_account_number: '50100234567890',
-    bank_ifsc: 'HDFC0001234',
+    pincode: '',
+    pan_number: '',
+    aadhar_number: '',
+    bank_name: '',
+    bank_account_number: '',
+    bank_ifsc: '',
   })
 
   const [panDoc, setPanDoc] = useState<File | null>(null)

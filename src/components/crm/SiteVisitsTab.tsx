@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import type { SiteVisit } from '@/data/crmData'
 import { ApiService } from '@/services/apiService'
+import { MiniLoader } from '@/components/common/MiniLoader'
 
 interface SiteVisitsTabProps {
   onOpenScheduleVisit: () => void
@@ -56,12 +57,7 @@ export const SiteVisitsTab: React.FC<SiteVisitsTabProps> = ({
   }
 
   if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center py-20 text-slate-800 space-y-3">
-        <Loader2 className="h-8 w-8 animate-spin text-[#2a94b5]" />
-        <p className="text-xs font-bold">Fetching site visit appointments from API...</p>
-      </div>
-    )
+    return <MiniLoader />
   }
 
   return (

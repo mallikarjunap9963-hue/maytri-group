@@ -6,9 +6,18 @@ import type {
   Booking,
 } from '@/data/crmData'
 
-export const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL ||
-  'https://maytri-channel-partner-backend.onrender.com'
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || ''
+
+// Helper to build absolute media URLs for backend relative file paths (e.g. /media/...)
+export function getFullMediaUrl(path: string | null | undefined): string {
+  if (!path) return ''
+  if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('blob:')) return path
+  const base = API_BASE_URL
+    ? API_BASE_URL.replace(/\/api\/?$/, '').replace(/\/$/, '')
+    : 'https://maytri-channel-partner-backend.onrender.com'
+  const cleanPath = path.startsWith('/') ? path : `/${path}`
+  return `${base}${cleanPath}`
+}
 
 export interface BackendUser {
   id: number
@@ -17,6 +26,14 @@ export interface BackendUser {
   last_name: string
   role?: string
   mobile?: string
+}
+
+export interface BackendProjectMedia {
+  id: number
+  media_type: string
+  file_url: string
+  title: string
+  display_order: number
 }
 
 export interface BackendProject {
@@ -37,6 +54,7 @@ export interface BackendProject {
   rera_number?: string | null
   thumbnail?: string | null
   brochure?: string | null
+  media?: BackendProjectMedia[] | null
   created_at: string
   updated_at: string
 }
@@ -99,6 +117,10 @@ export const AuthToken = {
     localStorage.removeItem('maytri_access_token')
     localStorage.removeItem('maytri_refresh_token')
     localStorage.removeItem('maytri_user')
+    localStorage.removeItem('maytri_profile_name')
+    localStorage.removeItem('maytri_profile_code')
+    localStorage.removeItem('maytri_profile_designation')
+    localStorage.removeItem('maytri_last_user_name')
   },
   getUser: (): BackendUser | null => {
     const raw = localStorage.getItem('maytri_user')
@@ -117,7 +139,9 @@ async function apiFetch<T = any>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<{ ok: boolean; data?: T; status: number; message?: string; errors?: any }> {
-  const url = `${API_BASE_URL.replace(/\/$/, '')}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`
+  const base = API_BASE_URL ? API_BASE_URL.replace(/\/$/, '') : ''
+  const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`
+  const url = base ? `${base}${cleanEndpoint}` : cleanEndpoint
   const token = AuthToken.getAccess()
 
   const headers: Record<string, string> = {
@@ -158,6 +182,18 @@ async function apiFetch<T = any>(
       }
     }
 
+    if (res.status >= 500) {
+      return {
+        ok: false,
+        data,
+        status: res.status,
+        message:
+          data?.message ||
+          'Backend Database Error: Database host is unreachable on Render (MySQL OperationalError). Please check Aiven/Render DB connection.',
+        errors: data?.errors,
+      }
+    }
+
     return {
       ok: res.ok,
       data,
@@ -167,112 +203,22 @@ async function apiFetch<T = any>(
     }
   } catch (err: any) {
     console.warn(`[API] Error calling ${endpoint}:`, err)
+    const isNetworkOrFetchFail =
+      err?.message === 'Failed to fetch' ||
+      err?.message?.includes('fetch') ||
+      err?.name === 'TypeError'
     return {
       ok: false,
       status: 0,
-      message: err?.message || 'Network error or backend unreachable',
+      message: isNetworkOrFetchFail
+        ? 'Unable to connect to backend server. The server may be waking up or offline. Please retry in a moment.'
+        : err?.message || 'Network error or backend unreachable',
     }
   }
 }
 
-// Fallback seed data
-const INITIAL_PROJECTS: Project[] = [
-  {
-    id: 'proj-1',
-    name: 'Ambhuja By Maytri',
-    location: 'Tellapur, Hyderabad',
-    type: 'Residential',
-    totalUnits: 180,
-    availableUnits: 42,
-    startingPrice: '₹ 1.25 Cr',
-    status: 'Ongoing',
-    image: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80',
-  },
-  {
-    id: 'proj-2',
-    name: 'Maytri Heights',
-    location: 'Financial District, Gachibowli',
-    type: 'Residential',
-    totalUnits: 240,
-    availableUnits: 18,
-    startingPrice: '₹ 1.65 Cr',
-    status: 'Ongoing',
-    image: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=800&q=80',
-  },
-  {
-    id: 'proj-3',
-    name: 'Maytri Grand Villas',
-    location: 'Neopolis, Kokapet',
-    type: 'Villas',
-    totalUnits: 50,
-    availableUnits: 7,
-    startingPrice: '₹ 4.50 Cr',
-    status: 'Ongoing',
-    image: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=800&q=80',
-  },
-  {
-    id: 'proj-4',
-    name: 'Maytri Serenity',
-    location: 'Miyapur, Hyderabad',
-    type: 'Residential',
-    totalUnits: 120,
-    availableUnits: 85,
-    startingPrice: '₹ 85 Lakhs',
-    status: 'Upcoming',
-    image: 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=800&q=80',
-  },
-]
-
-const INITIAL_LEADS: Lead[] = [
-  {
-    id: 'LD-1001',
-    name: 'Rajesh Sharma',
-    phone: '+91 98765 43210',
-    email: 'rajesh.sharma@gmail.com',
-    project: 'Ambhuja By Maytri',
-    unitType: '3 BHK',
-    budget: '₹ 1.3 - 1.5 Cr',
-    stage: 'Site Visit Scheduled',
-    source: 'Website Direct',
-    assignedTo: 'Vikram Reddy',
-    notes: 'Interested in East facing high floor. Looking for bank loan facility.',
-    createdDate: '2026-08-01',
-    lastActivity: 'Site Visit set for 2026-08-04 at 11:00 AM',
-  },
-  {
-    id: 'LD-1002',
-    name: 'Priya Ananth',
-    phone: '+91 98220 11983',
-    email: 'priya.a@techcorp.io',
-    project: 'Maytri Grand Villas',
-    unitType: '4 BHK Villa',
-    budget: '₹ 4.5 - 5.0 Cr',
-    stage: 'Token / Negotiation',
-    source: 'Referral',
-    assignedTo: 'Ananya Rao',
-    notes: 'Paid ₹ 5 Lakhs initial token. Custom interior modifications requested.',
-    createdDate: '2026-07-28',
-    lastActivity: 'Token agreement generated on 2026-08-02',
-  },
-  {
-    id: 'LD-1003',
-    name: 'Dr. Suresh Varma',
-    phone: '+91 94401 88722',
-    email: 'suresh.varma@apollo.org',
-    project: 'Maytri Heights',
-    unitType: '3 BHK Premium',
-    budget: '₹ 1.7 - 1.9 Cr',
-    stage: 'Loan Processing',
-    source: 'MagicBricks',
-    assignedTo: 'Vikram Reddy',
-    notes: 'HDFC Home Loan approved for ₹ 1.4 Cr. Awaiting final disbursement.',
-    createdDate: '2026-07-20',
-    lastActivity: 'Bank document verification completed',
-  },
-]
-
-let projectsData = [...INITIAL_PROJECTS]
-let leadsData = [...INITIAL_LEADS]
+let projectsData: Project[] = []
+let leadsData: Lead[] = []
 
 export const ApiService = {
   baseUrl: API_BASE_URL,
@@ -297,10 +243,18 @@ export const ApiService = {
 
   // Auth: Resend OTP
   async resendOtp(mobile: string) {
-    return apiFetch('/api/accounts/resend-otp', {
+    const res = await apiFetch('/api/accounts/resend-otp', {
       method: 'POST',
       body: JSON.stringify({ mobile }),
     })
+    // If resend-otp endpoint fails for any network/server error other than rate limit, try send-otp
+    if (!res.ok && res.status !== 429 && res.status !== 400) {
+      return apiFetch('/api/accounts/send-otp', {
+        method: 'POST',
+        body: JSON.stringify({ mobile }),
+      })
+    }
+    return res
   },
 
   // Auth: Verify OTP
@@ -319,29 +273,86 @@ export const ApiService = {
     first_name: string
     last_name: string
   }) {
-    return apiFetch('/api/accounts/register', {
+    const res = await apiFetch('/api/accounts/register', {
       method: 'POST',
       body: JSON.stringify(params),
     })
+
+    if (res.ok && res.data) {
+      const d = res.data.data || res.data
+      const accessToken =
+        d.access_token ||
+        d.access ||
+        d.token ||
+        res.data.access_token ||
+        res.data.access ||
+        res.data.token ||
+        d.tokens?.access
+      const refreshToken =
+        d.refresh_token ||
+        d.refresh ||
+        res.data.refresh_token ||
+        res.data.refresh ||
+        d.tokens?.refresh
+      const user = d.user || res.data.user
+
+      if (accessToken) AuthToken.setAccess(accessToken)
+      if (refreshToken) AuthToken.setRefresh(refreshToken)
+      if (user) AuthToken.setUser(user)
+    }
+
+    return res
   },
 
   // Auth: Login
-  async login(email: string, password: string) {
+  async login(emailOrMobile: string, password: string) {
+    const isEmail = emailOrMobile.includes('@')
+    const cleanMobile = !isEmail ? emailOrMobile.replace(/[^0-9]/g, '').slice(-10) : emailOrMobile
+
+    const payload: any = {
+      username: emailOrMobile.trim(),
+      email: emailOrMobile.trim(),
+      mobile: isEmail ? emailOrMobile.trim() : cleanMobile,
+      password,
+    }
+
     const res = await apiFetch('/api/accounts/login', {
       method: 'POST',
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify(payload),
     })
 
+    if (res.status === 500) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Backend server internal error (500). Please check server logs or database credentials.',
+        data: {
+          detail: 'Internal Server Error (500) on /api/accounts/login',
+        },
+      }
+    }
+
     if (res.ok && res.data) {
-      if (res.data.access_token || res.data.access) {
-        AuthToken.setAccess(res.data.access_token || res.data.access)
-      }
-      if (res.data.refresh_token || res.data.refresh) {
-        AuthToken.setRefresh(res.data.refresh_token || res.data.refresh)
-      }
-      if (res.data.user) {
-        AuthToken.setUser(res.data.user)
-      }
+      const d = res.data.data || res.data
+      const accessToken =
+        d.access_token ||
+        d.access ||
+        d.token ||
+        res.data.access_token ||
+        res.data.access ||
+        res.data.token ||
+        d.tokens?.access
+      const refreshToken =
+        d.refresh_token ||
+        d.refresh ||
+        res.data.refresh_token ||
+        res.data.refresh ||
+        d.tokens?.refresh
+      const user = d.user || res.data.user
+
+      if (accessToken) AuthToken.setAccess(accessToken)
+      if (refreshToken) AuthToken.setRefresh(refreshToken)
+      if (user) AuthToken.setUser(user)
     }
 
     return res
@@ -394,7 +405,30 @@ export const ApiService = {
 
   // Partners: Profile
   async getPartnerProfile() {
-    return apiFetch<BackendPartner>('/api/partners/profile')
+    const res = await apiFetch<any>('/api/partners/profile')
+    if (res.ok && res.data) {
+      const unwrapped = res.data?.data || res.data?.profile || res.data
+      const name =
+        unwrapped.full_name ||
+        `${unwrapped.user?.first_name || ''} ${unwrapped.user?.last_name || ''}`.trim() ||
+        unwrapped.company_name ||
+        ''
+      if (name) {
+        localStorage.setItem('maytri_profile_name', name)
+        localStorage.setItem('maytri_last_user_name', name)
+      }
+      if (unwrapped.partner_code) {
+        localStorage.setItem('maytri_profile_code', unwrapped.partner_code)
+      }
+      if (unwrapped.partner_type) {
+        localStorage.setItem('maytri_profile_designation', unwrapped.partner_type)
+      }
+      return {
+        ...res,
+        data: unwrapped,
+      }
+    }
+    return res
   },
 
   // Partners: Submit KYC
@@ -447,20 +481,52 @@ export const ApiService = {
     if (params?.page_size) query.set('page_size', String(params.page_size))
 
     const qs = query.toString() ? `?${query.toString()}` : ''
-    const res = await apiFetch<{ items: BackendProject[]; count: number }>(`/api/projects/${qs}`)
+    const res = await apiFetch<any>(`/api/projects/${qs}`)
 
-    if (res.ok && res.data?.items && res.data.items.length > 0) {
-      return res.data.items.map((p) => ({
-        id: String(p.id),
-        name: p.title,
-        location: `${p.location}, ${p.city}`,
-        type: 'Residential',
-        totalUnits: 100,
-        availableUnits: 25,
-        startingPrice: '₹ 1.20 Cr',
-        status: (p.status || 'Ongoing') as any,
-        image: p.thumbnail || 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80',
-      }))
+    const items: BackendProject[] =
+      res.data?.items ||
+      res.data?.results ||
+      res.data?.data?.items ||
+      res.data?.data?.results ||
+      (Array.isArray(res.data?.data) ? res.data.data : null) ||
+      (Array.isArray(res.data) ? res.data : [])
+
+    if (res.ok && Array.isArray(items)) {
+      const mapped = items.map((p) => {
+        const thumbUrl = p.thumbnail ? getFullMediaUrl(p.thumbnail) : null
+        return {
+          id: String(p.id),
+          rawId: p.id,
+          name: p.title,
+          location: `${p.location || ''}, ${p.city || ''}`.replace(/^,\s*/, '').trim(),
+          city: p.city || '',
+          state: p.state || '',
+          pincode: p.pincode || '',
+          status: (p.status || 'Ongoing') as any,
+          thumbnail: thumbUrl,
+          image: thumbUrl || '',
+          description: p.description || null,
+          brochure: p.brochure ? getFullMediaUrl(p.brochure) : null,
+          reraNumber: p.rera_number || null,
+          developerName: p.developer_name || null,
+          startDate: p.start_date || null,
+          completionDate: p.completion_date || null,
+          projectCode: p.project_code || `MAY-${p.id}`,
+          slug: p.slug || '',
+          isActive: p.is_active !== false,
+          media:
+            p.media && Array.isArray(p.media)
+              ? p.media.map((m) => ({
+                  ...m,
+                  file_url: getFullMediaUrl(m.file_url),
+                }))
+              : [],
+          createdAt: p.created_at,
+          updatedAt: p.updated_at,
+        }
+      })
+      projectsData = mapped
+      return mapped
     }
 
     return [...projectsData]
@@ -468,9 +534,37 @@ export const ApiService = {
 
   // Projects: Detail
   async getProject(projectId: number) {
-    return apiFetch<BackendProject>(`/api/projects/${projectId}/`)
+    const res = await apiFetch<any>(`/api/projects/${projectId}/`)
+    if (res.ok && res.data) {
+      const p: BackendProject = res.data.data || res.data
+      return {
+        ...res,
+        data: {
+          ...p,
+          thumbnail: getFullMediaUrl(p.thumbnail),
+          brochure: getFullMediaUrl(p.brochure),
+          media: (p.media || []).map((m) => ({
+            ...m,
+            file_url: getFullMediaUrl(m.file_url),
+          })),
+        },
+      }
+    }
+    return res
   },
 
+  // Helper to normalize lead stage string from backend
+  normalizeLeadStage(rawStatus?: string): Lead['stage'] {
+    if (!rawStatus) return 'New'
+    const s = rawStatus.toLowerCase().trim()
+    if (s === 'new' || s.includes('inquiry') || s.includes('uncontacted')) return 'New'
+    if (s.includes('contacted') || s.includes('called')) return 'Contacted'
+    if (s.includes('follow') || s.includes('visit') || s.includes('tour')) return 'Follow Up'
+    if (s.includes('interest') || s.includes('negotiat') || s.includes('token') || s.includes('loan')) return 'Interested'
+    if (s.includes('convert') || s.includes('book') || s.includes('won')) return 'Converted'
+    if (s.includes('lost') || s.includes('last') || s.includes('reject') || s.includes('drop')) return 'Lost'
+    return rawStatus
+  },
   // Leads: List
   async getLeads(params?: {
     q?: string
@@ -489,68 +583,167 @@ export const ApiService = {
     if (params?.page_size) query.set('page_size', String(params.page_size))
 
     const qs = query.toString() ? `?${query.toString()}` : ''
-    const res = await apiFetch<{ items: BackendLead[]; count: number }>(`/api/leads/${qs}`)
+    const res = await apiFetch<any>(`/api/leads/${qs}`)
 
-    if (res.ok && res.data?.items && res.data.items.length > 0) {
-      return res.data.items.map((l) => ({
-        id: `LD-${l.id}`,
-        name: l.customer_name,
-        phone: l.mobile,
-        email: l.email || '-',
-        project: l.project?.title || 'Maytri Project',
-        unitType: '2/3 BHK',
-        budget: '₹ 1.2 Cr',
-        stage: (l.status || 'New Inquiry') as any,
-        source: 'Channel Partner',
-        assignedTo: l.assigned_to ? `${l.assigned_to.first_name} ${l.assigned_to.last_name}` : 'Unassigned',
-        notes: l.requirement || 'No notes provided',
-        createdDate: l.created_at ? l.created_at.split('T')[0] : '2026-08-01',
-        lastActivity: l.follow_up_date ? `Follow up on ${l.follow_up_date.split('T')[0]}` : 'Recently registered',
-      }))
+    const items: BackendLead[] =
+      res.data?.items ||
+      res.data?.results ||
+      res.data?.data?.items ||
+      res.data?.data?.results ||
+      (Array.isArray(res.data?.data) ? res.data.data : null) ||
+      (Array.isArray(res.data) ? res.data : [])
+
+    if (res.ok && Array.isArray(items)) {
+      const mapped = items.map((l) => {
+        const creatorName = l.created_by
+          ? `${l.created_by.first_name || ''} ${l.created_by.last_name || ''}`.trim() || l.created_by.email
+          : ''
+        const assigneeName = l.assigned_to
+          ? `${l.assigned_to.first_name || ''} ${l.assigned_to.last_name || ''}`.trim() || l.assigned_to.email
+          : ''
+
+        const formatDateTime = (dateStr?: string | null) => {
+          if (!dateStr) return '-'
+          try {
+            const d = new Date(dateStr)
+            if (isNaN(d.getTime())) return dateStr
+            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+            const month = months[d.getMonth()]
+            const day = String(d.getDate()).padStart(2, '0')
+            const year = d.getFullYear()
+            const hours = String(d.getHours()).padStart(2, '0')
+            const minutes = String(d.getMinutes()).padStart(2, '0')
+            return `${month} ${day}, ${year} ${hours}:${minutes}`
+          } catch {
+            return dateStr
+          }
+        }
+
+        return {
+          id: `LD-${l.id}`,
+          rawId: l.id,
+          name: l.customer_name || 'Buyer',
+          phone: l.mobile || '',
+          email: l.email || '',
+          city: l.city || '',
+          project: l.project?.title || '',
+          project_id: l.project?.id,
+          unitType: l.requirement || '',
+          requirement: l.requirement || '',
+          budget: '',
+          stage: this.normalizeLeadStage(l.status),
+          source: creatorName || '',
+          assignedTo: assigneeName || '',
+          notes: l.requirement || '',
+          createdDate: l.created_at ? l.created_at.split('T')[0] : '',
+          follow_up_date: l.follow_up_date
+            ? formatDateTime(l.follow_up_date)
+            : l.created_at
+              ? formatDateTime(l.created_at)
+              : '-',
+          lastActivity: l.follow_up_date
+            ? `Follow-up: ${l.follow_up_date.split('T')[0]}`
+            : l.updated_at
+              ? `Updated: ${l.updated_at.split('T')[0]}`
+              : '',
+        }
+      })
+
+      // Deduplicate backend items first
+      const uniqueMapped: Lead[] = []
+      const seenBackendIds = new Set<string>()
+      const seenBackendPhones = new Set<string>()
+
+      for (const m of mapped) {
+        const cleanPhone = m.phone ? m.phone.replace(/[^0-9]/g, '').slice(-10) : ''
+        const idKey = String(m.rawId || m.id)
+        if (!seenBackendIds.has(idKey) && (!cleanPhone || !seenBackendPhones.has(cleanPhone))) {
+          seenBackendIds.add(idKey)
+          if (cleanPhone) seenBackendPhones.add(cleanPhone)
+          uniqueMapped.push(m)
+        }
+      }
+
+      // Combine with any pending local-only leads that don't match backend items
+      const localOnly = leadsData.filter((ld) => {
+        const cleanPhone = ld.phone ? ld.phone.replace(/[^0-9]/g, '').slice(-10) : ''
+        const idStr = String(ld.rawId || ld.id)
+        if (seenBackendIds.has(idStr)) return false
+        if (cleanPhone && seenBackendPhones.has(cleanPhone)) return false
+        return ld.rawId !== undefined && String(ld.rawId).startsWith('LOCAL-')
+      })
+
+      const finalLeads = [...uniqueMapped, ...localOnly]
+      leadsData = finalLeads
+      return finalLeads
     }
 
     return [...leadsData]
   },
 
+  // Leads: Detail
+  async getLead(leadId: number) {
+    return apiFetch<BackendLead>(`/api/leads/${leadId}/`)
+  },
+
   // Leads: Create
-  async createLead(newLeadData: Partial<Lead> & { project_id?: number }): Promise<Lead> {
+  async createLead(newLeadData: Partial<Lead> & {
+    project_id?: number
+    city?: string
+    requirement?: string
+    follow_up_date?: string
+  }): Promise<{ ok: boolean; data?: Lead; error?: string }> {
+    const cleanMobile = newLeadData.phone ? newLeadData.phone.replace(/[^0-9]/g, '').slice(-10) : '9876543210'
     const payload = {
       customer_name: newLeadData.name || 'New Customer',
-      mobile: newLeadData.phone ? newLeadData.phone.replace(/[^0-9]/g, '').slice(-10) : '9876543210',
+      mobile: cleanMobile,
       email: newLeadData.email || undefined,
-      city: 'Hyderabad',
+      city: newLeadData.city || 'Hyderabad',
       project_id: newLeadData.project_id || 1,
-      requirement: newLeadData.notes || newLeadData.unitType || 'Apartment requirement',
-      follow_up_date: new Date(Date.now() + 86400000 * 3).toISOString(),
+      requirement: newLeadData.requirement || newLeadData.notes || newLeadData.unitType || 'Apartment requirement',
+      follow_up_date: newLeadData.follow_up_date || new Date(Date.now() + 86400000 * 3).toISOString(),
     }
 
-    const res = await apiFetch('/api/leads/', {
+    const res = await apiFetch<BackendLead>('/api/leads/', {
       method: 'POST',
       body: JSON.stringify(payload),
     })
 
     const createdLead: Lead = {
       id: res.data?.id ? `LD-${res.data.id}` : `LD-${Math.floor(1000 + Math.random() * 9000)}`,
-      name: newLeadData.name || 'New Customer',
-      phone: newLeadData.phone || '+91 98765 43210',
-      email: newLeadData.email || 'customer@example.com',
-      project: newLeadData.project || 'Ambhuja By Maytri',
+      rawId: res.data?.id || `LOCAL-${Date.now()}`,
+      name: res.data?.customer_name || newLeadData.name || 'New Customer',
+      phone: res.data?.mobile || newLeadData.phone || '+91 98765 43210',
+      email: res.data?.email || newLeadData.email || 'customer@example.com',
+      project: res.data?.project?.title || newLeadData.project || 'Maytri Project',
       unitType: newLeadData.unitType || '3 BHK',
       budget: newLeadData.budget || '₹ 1.2 - 1.5 Cr',
-      stage: (newLeadData.stage || 'New Inquiry') as any,
+      stage: this.normalizeLeadStage(res.data?.status || newLeadData.stage),
       source: newLeadData.source || 'Channel Partner',
-      assignedTo: newLeadData.assignedTo || 'Vikram Reddy',
-      notes: newLeadData.notes || 'Created via Channel Partner Portal',
-      createdDate: new Date().toISOString().split('T')[0],
-      lastActivity: 'Lead submitted to backend',
+      assignedTo: res.data?.assigned_to ? `${res.data.assigned_to.first_name} ${res.data.assigned_to.last_name}` : (newLeadData.assignedTo || 'Unassigned'),
+      notes: res.data?.requirement || newLeadData.notes || 'Created via Channel Partner Portal',
+      createdDate: res.data?.created_at ? res.data.created_at.split('T')[0] : new Date().toISOString().split('T')[0],
+      lastActivity: res.data?.follow_up_date ? `Follow up on ${res.data.follow_up_date.split('T')[0]}` : 'Lead registered in live backend',
     }
 
-    leadsData = [createdLead, ...leadsData]
-    return createdLead
+    // Deduplicate before updating leadsData in-memory cache
+    const existingIndex = leadsData.findIndex(
+      (l) =>
+        (createdLead.rawId && l.rawId === createdLead.rawId) ||
+        (createdLead.phone && l.phone.replace(/[^0-9]/g, '').slice(-10) === cleanMobile)
+    )
+
+    if (existingIndex >= 0) {
+      leadsData[existingIndex] = createdLead
+    } else {
+      leadsData = [createdLead, ...leadsData]
+    }
+
+    return { ok: res.ok, data: createdLead, error: res.message }
   },
 
   // Leads: Update
-  async updateLead(leadId: number, updateData: {
+  async updateLead(leadId: number | string, updateData: {
     customer_name?: string
     mobile?: string
     email?: string
@@ -559,10 +752,35 @@ export const ApiService = {
     status?: string
     follow_up_date?: string
   }) {
-    return apiFetch(`/api/leads/${leadId}/`, {
+    const numericId = typeof leadId === 'number' ? leadId : Number(String(leadId).replace(/\D/g, ''))
+    const res = await apiFetch<any>(`/api/leads/${numericId}/`, {
       method: 'PATCH',
       body: JSON.stringify(updateData),
     })
+
+    // Immediately update in-memory leadsData cache
+    leadsData = leadsData.map((l) => {
+      const match =
+        l.rawId === numericId ||
+        l.rawId === leadId ||
+        l.id === `LD-${numericId}` ||
+        l.id === String(leadId)
+
+      if (match) {
+        return {
+          ...l,
+          stage: updateData.status ? this.normalizeLeadStage(updateData.status) : l.stage,
+          name: updateData.customer_name || l.name,
+          phone: updateData.mobile || l.phone,
+          email: updateData.email || l.email,
+          notes: updateData.requirement || l.notes,
+          lastActivity: `Updated to ${updateData.status || 'new info'} on ${new Date().toISOString().split('T')[0]}`,
+        }
+      }
+      return l
+    })
+
+    return res
   },
 
   // Leads: Assign

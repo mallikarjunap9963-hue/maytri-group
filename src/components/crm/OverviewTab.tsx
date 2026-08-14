@@ -1,126 +1,244 @@
 import React, { useState, useEffect } from 'react'
 import {
-  CalendarCheck,
-  Clock,
-  Filter,
-  Loader2,
   Building2,
   Users,
-  Handshake,
   TrendingUp,
-  ArrowUpRight,
+  Plus,
+  RefreshCw,
+  MapPin,
+  CheckCircle2,
+  Info,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { ApiService } from '@/services/apiService'
+import { MiniLoader } from '@/components/common/MiniLoader'
+import { ProjectDetailsModal } from '@/components/modals/ProjectDetailsModal'
+import type { Project, Lead } from '@/data/crmData'
 
 interface OverviewTabProps {
-  onNavigateTab: (tab: any) => void
-  onOpenAddLead: () => void
-  onOpenScheduleVisit: () => void
-  selectedProject: string
+  onNavigateTab?: (tab: any) => void
+  onOpenAddLead: (projectName?: string) => void
+  onOpenScheduleVisit?: () => void
+  selectedProject?: string
+  refreshKey?: number
 }
 
 export const OverviewTab: React.FC<OverviewTabProps> = ({
+  onNavigateTab,
   onOpenAddLead,
-  onOpenScheduleVisit,
+  selectedProject,
+  refreshKey,
 }) => {
   const [loading, setLoading] = useState<boolean>(true)
+  const [projects, setProjects] = useState<Project[]>([])
+  const [leads, setLeads] = useState<Lead[]>([])
 
-  useEffect(() => {
-    let isMounted = true
-    async function loadData() {
-      setLoading(true)
-      await Promise.all([
+  // Modal States (Project specifications only)
+  const [selectedProjectForModal, setSelectedProjectForModal] = useState<Project | null>(null)
+  const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false)
+
+  const loadData = async () => {
+    setLoading(true)
+    try {
+      const [fetchedProjects, fetchedLeads] = await Promise.all([
         ApiService.getProjects(),
         ApiService.getLeads(),
-        ApiService.getSiteVisits(),
       ])
-      if (isMounted) {
-        setLoading(false)
-      }
+      setProjects(fetchedProjects || [])
+      setLeads(fetchedLeads || [])
+    } catch (err) {
+      console.warn('Error loading overview data:', err)
+    } finally {
+      setLoading(false)
     }
+  }
+
+  useEffect(() => {
     loadData()
-    return () => {
-      isMounted = false
-    }
-  }, [])
+  }, [refreshKey])
+
+  // Filter projects if a project is selected
+  const filteredProjects = selectedProject && selectedProject !== 'ALL'
+    ? projects.filter((p) => p.name.toLowerCase().includes(selectedProject.toLowerCase()))
+    : projects
 
   if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center py-20 text-slate-800 space-y-3">
-        <Loader2 className="h-8 w-8 animate-spin text-[#0092b3]" />
-        <p className="text-xs font-bold">Fetching live Channel Partner Performance metrics...</p>
-      </div>
-    )
+    return <MiniLoader />
   }
 
   return (
-    <div className="space-y-5 text-slate-900 font-semibold">
-      {/* CHANNEL PARTNER PERFORMANCE MATRIX TABLE */}
+    <div className="space-y-6 text-slate-900">
+      {/* TOP KPI CARDS */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <Card className="border border-slate-200 shadow-xs bg-white rounded-2xl p-5 hover:shadow-md transition-shadow">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Portfolio Projects</p>
+              <h3 className="text-2xl font-black text-slate-900 mt-1">{projects.length}</h3>
+              <p className="text-[11px] font-semibold text-emerald-600 mt-1 flex items-center gap-1">
+                <CheckCircle2 className="h-3.5 w-3.5" /> All Active on Portal
+              </p>
+            </div>
+            <div className="h-12 w-12 rounded-2xl bg-[#0092b3]/10 text-[#0092b3] flex items-center justify-center font-bold">
+              <Building2 className="h-6 w-6" />
+            </div>
+          </div>
+        </Card>
+
+        <Card className="border border-slate-200 shadow-xs bg-white rounded-2xl p-5 hover:shadow-md transition-shadow">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Leads Sourced</p>
+              <h3 className="text-2xl font-black text-slate-900 mt-1">{leads.length}</h3>
+              <p className="text-[11px] font-semibold text-[#0092b3] mt-1 flex items-center gap-1">
+                <TrendingUp className="h-3.5 w-3.5" /> Real-time Sync
+              </p>
+            </div>
+            <div className="h-12 w-12 rounded-2xl bg-[#0092b3]/10 text-[#0092b3] flex items-center justify-center font-bold">
+              <Users className="h-6 w-6" />
+            </div>
+          </div>
+        </Card>
+      </div>
+
+      {/* CHANNEL PARTNER PERFORMANCE TABLE (PROJECTS & LEADS) */}
       <Card className="border border-slate-200 shadow-sm bg-white overflow-hidden rounded-2xl">
-        <CardHeader className="flex flex-row items-center justify-between pb-3 pt-4 px-5 border-b border-slate-100">
+        <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between pb-3 pt-4 px-5 border-b border-slate-100 gap-2">
           <div>
             <CardTitle className="text-base font-extrabold text-slate-900 tracking-tight">
               Channel Partner Performance
             </CardTitle>
             <CardDescription className="text-xs font-semibold text-slate-500 mt-0.5">
-              Comprehensive multi-stage lead breakdown across Maytri project portfolios
+              Live projects portfolio, specifications, and assigned lead counts
             </CardDescription>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-8.5 border-slate-200 text-slate-700 hover:text-[#0092b3] hover:bg-slate-50 font-bold text-xs gap-1.5 rounded-xl px-3"
-          >
-            <Filter className="h-3.5 w-3.5 text-[#0092b3]" />
-            <span>Filter Metrics</span>
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              onClick={loadData}
+              variant="outline"
+              size="sm"
+              className="h-8.5 border-slate-200 text-slate-700 hover:text-[#0092b3] hover:bg-slate-50 font-bold text-xs gap-1.5 rounded-xl px-3 cursor-pointer"
+            >
+              <RefreshCw className="h-3.5 w-3.5 text-[#0092b3]" />
+              <span>Refresh</span>
+            </Button>
+            <Button
+              onClick={() => onOpenAddLead()}
+              size="sm"
+              className="h-8.5 bg-[#0092b3] hover:bg-[#007d99] text-white font-extrabold text-xs gap-1.5 rounded-xl px-3.5 cursor-pointer shadow-xs"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Add Lead</span>
+            </Button>
+          </div>
         </CardHeader>
 
         <CardContent className="p-0 overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse min-w-[900px]">
+          <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="bg-[#0092b3] text-white font-medium text-[11px] tracking-wide">
-                <th className="py-3 px-4 min-w-[180px] font-medium border-r border-cyan-400/30">Project</th>
-                <th className="py-3 px-3 text-center font-medium border-r border-cyan-400/30">No. of Leads</th>
-                <th className="py-3 px-3 text-center font-medium border-r border-cyan-400/30">Incoming</th>
-                <th className="py-3 px-3 text-center font-medium border-r border-cyan-400/30">Follow Up</th>
-                <th className="py-3 px-3 text-center font-medium border-r border-cyan-400/30">Prospect</th>
-                <th className="py-3 px-3 text-center font-medium border-r border-cyan-400/30">Not Connected</th>
-                <th className="py-3 px-3 text-center font-medium border-r border-cyan-400/30">Drop</th>
-                <th className="py-3 px-3 text-center font-medium border-r border-cyan-400/30">Lost</th>
-                <th className="py-3 px-3 text-center font-medium border-r border-cyan-400/30">Booked</th>
-                <th className="py-3 px-3 text-center font-medium">Site Visited</th>
+              <tr className="bg-[#0092b3] text-white font-semibold text-[11px] tracking-wide">
+                <th className="py-3.5 px-6 font-bold border-r border-cyan-400/30">Project</th>
+                <th className="py-3.5 px-6 text-center font-bold w-52">Leads</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 font-normal text-slate-700">
-              {[
-                { name: 'Ambhuja By Maytri', leads: 48, incoming: 12, followUp: 14, prospect: 8, notConnected: 4, drop: 4, lost: 1, booked: 3, siteVisited: 4 },
-                { name: 'Maytri Susheela Kuteer', leads: 32, incoming: 8, followUp: 9, prospect: 5, notConnected: 3, drop: 2, lost: 0, booked: 2, siteVisited: 3 },
-                { name: 'Maytri Kuteer', leads: 26, incoming: 6, followUp: 7, prospect: 4, notConnected: 2, drop: 2, lost: 1, booked: 2, siteVisited: 2 },
-                { name: 'Maytri Heights', leads: 54, incoming: 15, followUp: 16, prospect: 9, notConnected: 5, drop: 4, lost: 1, booked: 4, siteVisited: 5 },
-                { name: 'Maytri Grand Villas', leads: 18, incoming: 4, followUp: 5, prospect: 3, notConnected: 1, drop: 1, lost: 0, booked: 2, siteVisited: 2 },
-              ].map((row, idx) => (
-                <tr key={row.name} className={cn('hover:bg-[#0092b3]/5 transition-colors', idx % 2 === 1 ? 'bg-slate-50/40' : 'bg-white')}>
-                  <td className="py-3.5 px-4 font-normal text-slate-800 border-r border-slate-100">{row.name}</td>
-                  <td className="py-3.5 px-3 text-center font-normal text-slate-700 border-r border-slate-100">{row.leads}</td>
-                  <td className="py-3.5 px-3 text-center font-normal border-r border-slate-100">{row.incoming}</td>
-                  <td className="py-3.5 px-3 text-center font-normal border-r border-slate-100">{row.followUp}</td>
-                  <td className="py-3.5 px-3 text-center font-normal border-r border-slate-100">{row.prospect}</td>
-                  <td className="py-3.5 px-3 text-center font-normal border-r border-slate-100">{row.notConnected}</td>
-                  <td className="py-3.5 px-3 text-center font-normal border-r border-slate-100 text-slate-700">{row.drop}</td>
-                  <td className="py-3.5 px-3 text-center font-normal border-r border-slate-100 text-slate-700">{row.lost}</td>
-                  <td className="py-3.5 px-3 text-center font-normal text-slate-700 border-r border-slate-100">{row.booked}</td>
-                  <td className="py-3.5 px-3 text-center font-normal text-slate-700">{row.siteVisited}</td>
+            <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
+              {filteredProjects.length === 0 ? (
+                <tr>
+                  <td colSpan={2} className="py-12 text-center text-slate-400 font-medium text-xs">
+                    No active projects found. Projects registered in backend will appear here automatically.
+                  </td>
                 </tr>
-              ))}
+              ) : (
+                filteredProjects.map((p, idx) => {
+                  // Count leads for this project
+                  const projLeads = leads.filter(
+                    (l) =>
+                      l.project?.toLowerCase().includes(p.name.toLowerCase()) ||
+                      p.name.toLowerCase().includes(l.project?.toLowerCase())
+                  )
+
+                  return (
+                    <tr
+                      key={p.id}
+                      className={cn(
+                        'hover:bg-[#0092b3]/5 transition-colors',
+                        idx % 2 === 1 ? 'bg-slate-50/40' : 'bg-white'
+                      )}
+                    >
+                    <td className="py-4 px-6 border-r border-slate-100">
+                      <div className="flex items-start gap-3.5">
+                        <div className="h-10 w-10 rounded-2xl bg-[#0092b3]/10 text-[#0092b3] flex items-center justify-center font-bold shrink-0 mt-0.5 shadow-xs">
+                          <Building2 className="h-5 w-5" />
+                        </div>
+                        <div className="space-y-1.5 flex-1">
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <span className="text-sm font-black text-slate-900">{p.name}</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedProjectForModal(p)
+                                setIsDetailsModalOpen(true)
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-extrabold text-[#0092b3] hover:text-[#007d99] bg-[#0092b3]/10 hover:bg-[#0092b3]/20 rounded-lg border border-[#0092b3]/20 transition-all cursor-pointer shadow-2xs"
+                            >
+                              <Info className="h-3 w-3 text-[#0092b3]" />
+                              <span>View More</span>
+                            </button>
+                          </div>
+                          {p.description ? (
+                            <p className="text-xs text-slate-500 font-medium line-clamp-2 max-w-2xl leading-relaxed">
+                              {p.description}
+                            </p>
+                          ) : (
+                            <p className="text-xs text-slate-400 font-normal italic">
+                              {p.location ? `Located at ${p.location}` : 'No description provided.'}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="py-4 px-6 text-center font-black text-slate-900">
+                      <div className="flex items-center justify-center gap-2">
+                        <span className="inline-flex items-center justify-center min-w-[2.25rem] px-3 py-1 rounded-full bg-[#0092b3]/10 text-[#0092b3] font-black text-sm">
+                          {projLeads.length}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (onNavigateTab) {
+                              onNavigateTab('leads')
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-extrabold text-[#0092b3] hover:text-white bg-[#0092b3]/10 hover:bg-[#0092b3] rounded-lg border border-[#0092b3]/20 transition-all cursor-pointer shadow-2xs"
+                        >
+                          <Users className="h-3 w-3" />
+                          <span>View Leads</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              }))}
             </tbody>
           </table>
         </CardContent>
       </Card>
+
+      {/* PROJECT DETAILS MODAL */}
+      <ProjectDetailsModal
+        project={selectedProjectForModal}
+        leads={leads}
+        isOpen={isDetailsModalOpen}
+        onClose={() => {
+          setIsDetailsModalOpen(false)
+          setSelectedProjectForModal(null)
+        }}
+        onOpenAddLead={onOpenAddLead}
+      />
     </div>
   )
 }
+
+export default OverviewTab
