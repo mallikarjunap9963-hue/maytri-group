@@ -17,6 +17,7 @@ import { MiniLoader } from '@/components/common/MiniLoader'
 import { DashboardSkeleton } from '@/components/common/Skeletons'
 import { ProjectDetailsModal } from '@/components/modals/ProjectDetailsModal'
 import type { Project, Lead } from '@/data/appData'
+import { DEFAULT_PROJECTS } from '@/data/appData'
 
 interface OverviewTabProps {
   onNavigateTab?: (tab: any, projectName?: string) => void
@@ -75,7 +76,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
         ApiService.getMyTeam().catch(() => null),
         ApiService.getPartnerTree().catch(() => null),
       ])
-      setProjects(fetchedProjects || [])
+      setProjects(fetchedProjects && fetchedProjects.length > 0 ? fetchedProjects : DEFAULT_PROJECTS)
       setLeads(fetchedLeads || [])
 
       const profile = profileRes?.ok

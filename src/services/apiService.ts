@@ -5,6 +5,7 @@ import type {
   SiteVisit,
   Booking,
 } from '@/data/appData'
+import { DEFAULT_PROJECTS } from '@/data/appData'
 
 const RAW_ENV_URL = (import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || '').trim()
 
@@ -224,7 +225,7 @@ async function apiFetch<T = any>(
   }
 }
 
-let projectsData: Project[] = []
+let projectsData: Project[] = [...DEFAULT_PROJECTS]
 let leadsData: Lead[] = []
 
 export const ApiService = {
@@ -498,7 +499,7 @@ export const ApiService = {
       (Array.isArray(res.data?.data) ? res.data.data : null) ||
       (Array.isArray(res.data) ? res.data : [])
 
-    if (res.ok && Array.isArray(items)) {
+    if (res.ok && Array.isArray(items) && items.length > 0) {
       const mapped = items.map((p) => {
         const thumbUrl = p.thumbnail ? getFullMediaUrl(p.thumbnail) : null
         return {
@@ -536,7 +537,7 @@ export const ApiService = {
       return mapped
     }
 
-    return [...projectsData]
+    return projectsData && projectsData.length > 0 ? [...projectsData] : [...DEFAULT_PROJECTS]
   },
 
   // Projects: Detail
