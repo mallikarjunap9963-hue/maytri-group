@@ -18,7 +18,7 @@ import {
   Maximize2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import type { Project, Lead, ProjectMedia } from '@/data/crmData'
+import type { Project, Lead, ProjectMedia } from '@/data/appData'
 
 interface ProjectDetailsModalProps {
   project: Project | null

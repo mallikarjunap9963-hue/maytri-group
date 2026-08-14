@@ -23,7 +23,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import type { Lead } from '@/data/crmData'
+import type { Lead } from '@/data/appData'
 import { ApiService } from '@/services/apiService'
 import { MiniLoader } from '@/components/common/MiniLoader'
 import { LeadDetailPage } from '@/components/crm/LeadDetailPage'
@@ -507,7 +507,7 @@ export const LeadsPipelineTab: React.FC<LeadsPipelineTabProps> = ({
                   Edit Prospective Lead
                 </DialogTitle>
                 <DialogDescription className="text-xs text-slate-500">
-                  Update customer status and requirements in live CRM
+                  Update customer status and requirements in real-time
                 </DialogDescription>
               </div>
             </div>

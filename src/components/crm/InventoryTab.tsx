@@ -11,7 +11,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import type { Project, InventoryItem } from '@/data/crmData'
+import type { Project, InventoryItem } from '@/data/appData'
 import { cn } from '@/lib/utils'
 import { ApiService } from '@/services/apiService'
 import { MiniLoader } from '@/components/common/MiniLoader'

@@ -111,7 +111,7 @@ const HERO_BACKGROUND_IMAGES = [
 interface AuthPageProps {
   onLoginSuccess: (
     user: { name: string; email: string; role: string },
-    initialView?: 'kyc' | 'crm'
+    initialView?: 'kyc' | 'dashboard'
   ) => void
 }
 
@@ -180,8 +180,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
-      email: 'mallikarjunap9963@gmail.com',
-      password: 'Maytri@2026',
+      email: '',
+      password: '',
     },
   })
 
@@ -398,13 +398,34 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
             ? `${res.data.user.first_name} ${res.data.user.last_name || ''}`.trim()
             : data.email.split('@')[0]
 
+        const userRole = res.data.user?.role || 'Channel Partner'
+        let targetView: 'kyc' | 'dashboard' = 'kyc'
+
+        // Check live partner profile to determine if KYC is approved
+        try {
+          const profileRes = await ApiService.getPartnerProfile()
+          if (profileRes.ok && profileRes.data) {
+            const profile = profileRes.data?.data || profileRes.data?.profile || profileRes.data
+            const rawStatus = String(profile.kyc_status || profile.status || '').toUpperCase().trim()
+            const isApproved = rawStatus === 'APPROVED' || profile.is_approved === true || rawStatus.includes('APPROV')
+            targetView = isApproved ? 'dashboard' : 'kyc'
+          } else {
+            targetView = 'kyc'
+          }
+        } catch {
+          targetView = 'kyc'
+        }
+
         setTimeout(() => {
           setIsLoading(false)
-          onLoginSuccess({
-            name: userName,
-            email: res.data.user?.email || data.email,
-            role: res.data.user?.role || 'Director',
-          })
+          onLoginSuccess(
+            {
+              name: userName,
+              email: res.data.user?.email || data.email,
+              role: userRole,
+            },
+            targetView
+          )
         }, 400)
       } else {
         const fallbackMsg =
@@ -578,7 +599,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
             }}
             className="bg-[#0092b3] hover:bg-[#007d99] text-white font-bold text-xs h-9 px-4 rounded-xl shadow-lg shadow-[#0092b3]/30 border border-cyan-300/30 cursor-pointer transition-all tracking-wider uppercase"
           >
-            {authMode === 'login' ? 'Register Partner' : 'Login'}
+            {authMode === 'login' ? 'Register' : 'Login'}
           </Button>
         </div>
       </header>
@@ -589,7 +610,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
         <div className="flex-1 text-white space-y-5 max-w-xl hidden lg:block my-auto">
           <div className="space-y-3.5">
             <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#0092b3]/85 text-white border border-sky-300/40 text-xs font-bold backdrop-blur-md shadow-lg tracking-wide">
-              <Sparkles className="h-3.5 w-3.5 text-amber-300" /> Maytri Group Real Estate CRM
+              <Sparkles className="h-3.5 w-3.5 text-amber-300" /> Maytri Group Real Estate
             </span>
             <h1 className="text-3xl lg:text-4xl xl:text-5xl font-black text-white tracking-tight leading-[1.12] drop-shadow-xl font-outfit">
               Architecting Premium Living Spaces in Hyderabad
@@ -611,7 +632,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
                 {authMode === 'login'
                   ? 'Login to Maytri Group'
                   : authMode === 'register'
-                    ? 'Register Channel Partner'
+                    ? 'Register'
                     : 'Reset Account Password'}
               </h2>
               <p className="text-[11px] font-bold text-slate-200 tracking-wide">
@@ -1012,11 +1033,24 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
       </main>
 
       {/* FOOTER */}
-      <footer className="relative z-10 w-full bg-black/40 backdrop-blur-md border-t border-white/10 px-6 py-2.5 flex items-center justify-between text-[11px] font-bold text-slate-300 shrink-0 font-outfit">
+      <footer className="relative z-10 w-full bg-black/40 backdrop-blur-md border-t border-white/10 px-6 py-2.5 flex flex-col sm:flex-row items-center justify-between text-[11px] font-bold text-slate-300 shrink-0 font-outfit gap-2">
         <div>© 2026 Maytri Group. All rights reserved.</div>
         <div className="flex items-center gap-4">
-          <span className="text-slate-400">API: maytri-channel-partner-backend.onrender.com</span>
-          <span className="text-white font-extrabold">+91 40 6800 9999</span>
+          <a
+            href="mailto:support@maytrigroup.in"
+            className="flex items-center gap-1.5 text-slate-300 hover:text-white transition-colors"
+          >
+            <Mail className="h-3.5 w-3.5 text-[#0092b3]" />
+            <span>support@maytrigroup.in</span>
+          </a>
+          <span className="text-white/30 hidden sm:inline">•</span>
+          <a
+            href="tel:+914068009999"
+            className="flex items-center gap-1.5 text-white font-extrabold hover:text-sky-300 transition-colors"
+          >
+            <Phone className="h-3.5 w-3.5 text-[#0092b3]" />
+            <span>+91 40 6800 9999</span>
+          </a>
         </div>
       </footer>
     </div>

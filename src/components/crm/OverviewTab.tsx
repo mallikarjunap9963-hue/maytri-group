@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils'
 import { ApiService } from '@/services/apiService'
 import { MiniLoader } from '@/components/common/MiniLoader'
 import { ProjectDetailsModal } from '@/components/modals/ProjectDetailsModal'
-import type { Project, Lead } from '@/data/crmData'
+import type { Project, Lead } from '@/data/appData'
 
 interface OverviewTabProps {
   onNavigateTab?: (tab: any) => void

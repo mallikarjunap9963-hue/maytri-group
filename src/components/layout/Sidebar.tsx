@@ -108,7 +108,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <span className="font-extrabold text-slate-900">+91 40 6800 9999</span>
         </div>
         <p className="text-[10px] text-slate-700 font-semibold text-center">
-          Maytri Group CRM v3.2
+          Maytri Group v3.2
         </p>
       </div>
     </aside>

@@ -17,8 +17,8 @@ import { AddLeadModal } from '@/components/modals/AddLeadModal'
 import { ScheduleVisitModal } from '@/components/modals/ScheduleVisitModal'
 import { AuthPage } from '@/components/auth/AuthPage'
 import { WelcomeKycPage } from '@/components/kyc/WelcomeKycPage'
-import type { Lead, SiteVisit } from '@/data/crmData'
-import { MOCK_SITE_VISITS } from '@/data/crmData'
+import type { Lead, SiteVisit } from '@/data/appData'
+import { MOCK_SITE_VISITS } from '@/data/appData'
 import { ApiService, AuthToken } from '@/services/apiService'
 import { CheckCircle2 } from 'lucide-react'
 
@@ -38,8 +38,8 @@ export function App() {
     }
     return null
   })
-  // App View State: 'kyc' (Welcome onboarding page) or 'crm' (Full CRM workspace)
-  const [appView, setAppView] = useState<'kyc' | 'crm'>('crm')
+  // App View State: 'kyc' (Welcome onboarding page) or 'dashboard' (Full workspace)
+  const [appView, setAppView] = useState<'kyc' | 'dashboard'>('kyc')
 
   // Theme & Navigation State (Default to Light White background)
   const [darkMode, setDarkMode] = useState<boolean>(false)
@@ -60,7 +60,8 @@ export function App() {
   // Session restore & verification on mount
   useEffect(() => {
     const token = AuthToken.getAccess()
-    if (token && !currentUser) {
+    if (token) {
+      // 1. Fetch user account details
       ApiService.getMe().then((res) => {
         if (res.ok && res.data) {
           const user = res.data
@@ -69,11 +70,25 @@ export function App() {
           setCurrentUser({
             name: cachedProfileName || (parsedName && !parsedName.includes('@') ? parsedName : user.email.split('@')[0]),
             email: user.email,
-            role: user.role || 'Director',
+            role: user.role || 'Channel Partner',
           })
           AuthToken.setUser(user)
           setIsAuthenticated(true)
         }
+      })
+
+      // 2. Fetch partner KYC profile & approval status
+      ApiService.getPartnerProfile().then((res) => {
+        if (res.ok && res.data) {
+          const profile = res.data?.data || res.data?.profile || res.data
+          const rawStatus = String(profile.kyc_status || profile.status || '').toUpperCase().trim()
+          const isApproved = rawStatus === 'APPROVED' || profile.is_approved === true || rawStatus.includes('APPROV')
+          setAppView(isApproved ? 'dashboard' : 'kyc')
+        } else {
+          setAppView('kyc')
+        }
+      }).catch(() => {
+        setAppView('kyc')
       })
     }
   }, [])
@@ -96,7 +111,7 @@ export function App() {
 
   const handleLoginSuccess = (
     user: { name: string; email: string; role: string },
-    targetView: 'kyc' | 'crm' = 'crm'
+    targetView: 'kyc' | 'dashboard' = 'kyc'
   ) => {
     setCurrentUser(user)
     setIsAuthenticated(true)
@@ -104,7 +119,7 @@ export function App() {
     setActiveTab('overview')
     setRefreshKey((k) => k + 1)
     if (targetView === 'kyc') {
-      showToast(`Registration successful! Welcome ${user.name}, please complete your KYC application.`)
+      showToast(`Welcome ${user.name}! Please complete your KYC application.`)
     } else {
       showToast(`Welcome back, ${user.name}! Live backend connected.`)
     }
@@ -112,10 +127,14 @@ export function App() {
 
   const handleLogout = () => {
     AuthToken.clear()
+    localStorage.removeItem('maytri_profile_name')
+    localStorage.removeItem('maytri_last_user_name')
+    localStorage.removeItem('maytri_profile_code')
+    localStorage.removeItem('maytri_profile_designation')
     setIsAuthenticated(false)
     setCurrentUser(null)
     setActiveTab('overview')
-    setAppView('crm')
+    setAppView('kyc')
     showToast('Logged out successfully.')
   }
 
@@ -154,7 +173,7 @@ export function App() {
       <WelcomeKycPage
         currentUser={currentUser}
         onLogout={handleLogout}
-        onNavigateToDashboard={() => setAppView('crm')}
+        onNavigateToDashboard={() => setAppView('dashboard')}
       />
     )
   }

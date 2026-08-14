@@ -4,7 +4,7 @@ import type {
   InventoryItem,
   SiteVisit,
   Booking,
-} from '@/data/crmData'
+} from '@/data/appData'
 
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || ''
 
@@ -806,7 +806,7 @@ export const ApiService = {
     })
   },
 
-  // Extra Mock CRM data helpers
+  // Extra Mock data helpers
   async getInventory(): Promise<InventoryItem[]> {
     return [
       { id: 'inv-101', project: 'Ambhuja By Maytri', block: 'Tower A', unitNo: 'A-102', floor: 1, type: '2 BHK', sqft: 1250, facing: 'East', price: '₹ 1.15 Cr', numericPrice: 11500000, status: 'Available' },

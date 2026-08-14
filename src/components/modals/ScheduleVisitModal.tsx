@@ -9,7 +9,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import type { Lead, SiteVisit, Project } from '@/data/crmData'
+import type { Lead, SiteVisit, Project } from '@/data/appData'
 import { ApiService } from '@/services/apiService'
 import { Calendar, Car } from 'lucide-react'
 

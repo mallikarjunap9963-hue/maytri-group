@@ -16,7 +16,7 @@ import {
   ResponsiveContainer,
   Legend,
 } from 'recharts'
-import { MONTHLY_SALES_DATA } from '@/data/crmData'
+import { MONTHLY_SALES_DATA } from '@/data/appData'
 
 export const AnalyticsTab: React.FC = () => {
   const repsLeaderboard = [

@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { LeadDetailsModal } from '@/components/modals/LeadDetailsModal'
-import type { Project, Lead } from '@/data/crmData'
+import type { Project, Lead } from '@/data/appData'
 
 interface ProjectLeadsModalProps {
   project: Project | null

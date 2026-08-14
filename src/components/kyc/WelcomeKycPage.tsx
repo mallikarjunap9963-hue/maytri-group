@@ -4,6 +4,12 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from '@/components/ui/dialog'
+import {
   FileText,
   Upload,
   Building2,
@@ -73,6 +79,7 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
 }) => {
   // Existing profile / KYC status
   const [existingProfile, setExistingProfile] = useState<any | null>(null)
+  const [isKycModalOpen, setIsKycModalOpen] = useState(false)
   const [isCheckingStatus, setIsCheckingStatus] = useState(false)
   const [isInitialLoading, setIsInitialLoading] = useState(true)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
@@ -190,7 +197,7 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
 
     // Client-side validations
     if (formData.partner_type === 'CHANNEL_PARTNER' && !formData.superior_code.trim()) {
-      setErrorMessage('Sourcing Code is mandatory for Channel-Partner.')
+      setErrorMessage('Superior Code is mandatory for Channel-Partner.')
       return
     }
 
@@ -260,6 +267,7 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
         setSuccessMessage('KYC submitted successfully! Waiting for admin approval.')
         const profile = res.data?.data || res.data?.profile || res.data || { kyc_status: 'SUBMITTED' }
         setExistingProfile(profile)
+        setIsKycModalOpen(false)
       } else {
         const err = extractCleanBackendError(res.data, 'Failed to submit KYC. Please verify your details.')
         setErrorMessage(err)
@@ -274,7 +282,30 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
   const currentKycStatus = String(existingProfile?.kyc_status || existingProfile?.status || '').toUpperCase().trim()
   const isApproved = currentKycStatus === 'APPROVED' || existingProfile?.is_approved === true || currentKycStatus.includes('APPROV')
   const isRejected = currentKycStatus === 'REJECTED' || currentKycStatus.includes('REJECT')
-  const isWaitingApproval = existingProfile && !isApproved && !isRejected
+  const isSubmitted = currentKycStatus === 'SUBMITTED' || currentKycStatus === 'PENDING' || currentKycStatus === 'UNDER_REVIEW' || currentKycStatus === 'REVIEW' || (Boolean(existingProfile?.pan_number) && !isApproved && !isRejected)
+  const isWaitingApproval = isSubmitted && !isApproved && !isRejected
+
+  // Sync profile details into form fields if available
+  useEffect(() => {
+    if (existingProfile) {
+      setFormData((prev) => ({
+        ...prev,
+        partner_type: existingProfile.partner_type || prev.partner_type,
+        superior_code: existingProfile.superior_code || prev.superior_code,
+        company_name: existingProfile.company_name || prev.company_name,
+        address: existingProfile.address || prev.address,
+        city: existingProfile.city || prev.city,
+        state: existingProfile.state || prev.state,
+        pincode: existingProfile.pincode || prev.pincode,
+        pan_number: existingProfile.pan_number || prev.pan_number,
+        aadhar_number: existingProfile.aadhar_number || prev.aadhar_number,
+        bank_name: existingProfile.bank_name || prev.bank_name,
+        bank_account_number: existingProfile.bank_account_number || prev.bank_account_number,
+        confirm_bank_account: existingProfile.bank_account_number || prev.confirm_bank_account,
+        bank_ifsc: existingProfile.bank_ifsc || prev.bank_ifsc,
+      }))
+    }
+  }, [existingProfile])
 
   // If approved, trigger navigation immediately
   useEffect(() => {
@@ -353,29 +384,17 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
           <MaytriLogo size="md" />
         </div>
 
-        {/* User Profile Info & Logout */}
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 text-left">
-            <div className="h-8.5 w-8.5 rounded-full bg-[#0092b3] text-white flex items-center justify-center font-black text-xs shadow-xs">
-              {displayName.slice(0, 2).toUpperCase() || 'MR'}
-            </div>
-            <div className="hidden sm:block">
-              <p className="text-xs font-extrabold text-slate-900 leading-tight">
-                Welcome {displayName}
-              </p>
-              <p className="text-[10px] font-bold text-[#0092b3]">
-                {currentUser?.role || 'Channel Partner'}
-              </p>
-            </div>
-          </div>
-
-          <button
+        {/* Logout Action */}
+        <div className="flex items-center gap-2">
+          <Button
+            variant="ghost"
             onClick={onLogout}
             title="Sign Out"
-            className="p-2 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+            className="h-9 px-3.5 text-xs font-bold text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
           >
             <LogOut className="h-4 w-4" />
-          </button>
+            <span>Sign Out</span>
+          </Button>
         </div>
       </header>
 
@@ -400,14 +419,37 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
                   ? 'Your KYC application has been submitted and is currently waiting for admin approval.'
                   : 'Follow these quick steps and get your account approved to start adding leads and earn amazing benefits.'}
             </p>
+
+            {!isApproved && !isWaitingApproval && (
+              <div className="pt-2 text-center">
+                <Button
+                  type="button"
+                  onClick={() => setIsKycModalOpen(true)}
+                  className="h-11 px-7 bg-white hover:bg-slate-100 text-[#0092b3] font-black text-xs uppercase tracking-wider rounded-2xl shadow-xl cursor-pointer gap-2 mx-auto transition-all hover:scale-105 active:scale-95"
+                >
+                  <FileText className="h-4 w-4 text-[#0092b3]" />
+                  <span>START KYC APPLICATION</span>
+                  <ArrowRight className="h-4 w-4 text-[#0092b3]" />
+                </Button>
+              </div>
+            )}
           </div>
 
           {/* 2 STEPS WORKFLOW CARDS */}
           <div className="relative z-10 grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4 mt-8">
-            <div className={cn(
-              "bg-white rounded-2xl p-4 text-center text-slate-800 shadow-md border flex flex-col items-center justify-center space-y-2",
-              (isWaitingApproval || isRejected) ? "border-emerald-400/80 bg-emerald-50/40" : "border-white/40"
-            )}>
+            <div
+              onClick={() => {
+                if (!isWaitingApproval && !isRejected && !isApproved) {
+                  setIsKycModalOpen(true)
+                }
+              }}
+              className={cn(
+                "bg-white rounded-2xl p-4 text-center text-slate-800 shadow-md border flex flex-col items-center justify-center space-y-2 transition-all",
+                (isWaitingApproval || isRejected)
+                  ? "border-emerald-400/80 bg-emerald-50/40"
+                  : "border-white/40 hover:border-cyan-300 hover:shadow-lg hover:scale-[1.01] cursor-pointer"
+              )}
+            >
               <div className="h-10 w-10 rounded-xl bg-[#0092b3]/10 text-[#0092b3] flex items-center justify-center font-black text-base shadow-xs">
                 {(isWaitingApproval || isRejected) ? <CheckCircle2 className="h-5 w-5 text-emerald-600" /> : <FileText className="h-5 w-5" />}
               </div>
@@ -415,12 +457,32 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
               <p className="text-[10.5px] font-medium text-slate-600 leading-snug">
                 {(isWaitingApproval || isRejected) ? 'Completed & Submitted' : 'Partner classification, address & bank details'}
               </p>
+              {!isWaitingApproval && !isRejected && !isApproved && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setIsKycModalOpen(true)
+                  }}
+                  className="h-8 px-4 bg-[#0092b3] hover:bg-[#007d99] text-white font-extrabold text-[11px] rounded-xl shadow-sm cursor-pointer mt-1 gap-1"
+                >
+                  <span>Fill KYC Online</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Button>
+              )}
             </div>
 
-            <div className={cn(
-              "bg-white rounded-2xl p-4 text-center text-slate-800 shadow-md border flex flex-col items-center justify-center space-y-2",
-              isRejected ? "border-rose-400 bg-rose-50/70" : isWaitingApproval ? "border-amber-400 bg-amber-50/70" : "border-white/40"
-            )}>
+            <div
+              className={cn(
+                "bg-white rounded-2xl p-4 text-center text-slate-800 shadow-md border flex flex-col items-center justify-center space-y-2 transition-all",
+                isRejected
+                  ? "border-rose-400 bg-rose-50/70"
+                  : isWaitingApproval
+                    ? "border-amber-400 bg-amber-50/70 shadow-sm"
+                    : "border-white/40"
+              )}
+            >
               <div className={cn(
                 "h-10 w-10 rounded-xl flex items-center justify-center font-black text-base shadow-xs",
                 isRejected ? "bg-rose-100 text-rose-700" : isWaitingApproval ? "bg-amber-100 text-amber-700" : "bg-[#0092b3]/10 text-[#0092b3]"
@@ -433,6 +495,18 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
               <p className="text-[10.5px] font-medium text-slate-600 leading-snug">
                 {isRejected ? 'Action required - Contact support' : isWaitingApproval ? 'Under review by Maytri Group sales desk' : 'Verification by sales desk'}
               </p>
+              {isWaitingApproval && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => checkPartnerProfile(true)}
+                  disabled={isCheckingStatus}
+                  className="h-8 px-4 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-[11px] rounded-xl shadow-md shadow-amber-500/20 cursor-pointer mt-1 gap-1.5 transition-all hover:scale-[1.02] active:scale-[0.98]"
+                >
+                  <RefreshCw className={cn("h-3.5 w-3.5", isCheckingStatus && "animate-spin")} />
+                  <span>{isCheckingStatus ? 'Checking...' : 'Check Approval Status'}</span>
+                </Button>
+              )}
             </div>
           </div>
         </div>
@@ -477,15 +551,24 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
                 </div>
               </div>
 
-              <Button
-                onClick={() => checkPartnerProfile(true)}
-                disabled={isCheckingStatus}
-                variant="outline"
-                className="h-9 px-4 rounded-xl border-rose-300 bg-white hover:bg-rose-50 text-rose-900 text-xs font-bold gap-1.5 cursor-pointer shadow-xs"
-              >
-                <RefreshCw className={cn("h-3.5 w-3.5", isCheckingStatus && "animate-spin")} />
-                <span>Check Status</span>
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  onClick={() => setIsKycModalOpen(true)}
+                  className="h-9 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold gap-1.5 cursor-pointer shadow-xs"
+                >
+                  <Edit3 className="h-3.5 w-3.5" />
+                  <span>Re-Submit KYC</span>
+                </Button>
+                <Button
+                  onClick={() => checkPartnerProfile(true)}
+                  disabled={isCheckingStatus}
+                  variant="outline"
+                  className="h-9 px-4 rounded-xl border-rose-300 bg-white hover:bg-rose-50 text-rose-900 text-xs font-bold gap-1.5 cursor-pointer shadow-xs"
+                >
+                  <RefreshCw className={cn("h-3.5 w-3.5", isCheckingStatus && "animate-spin")} />
+                  <span>Check Status</span>
+                </Button>
+              </div>
             </div>
 
             <CardContent className="p-6 sm:p-8 space-y-6">
@@ -553,96 +636,7 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
           </Card>
         )}
 
-        {/* STATE 2: WAITING FOR APPROVAL SCREEN (IF KYC SUBMITTED BUT NOT APPROVED) */}
-        {isWaitingApproval && (
-          <Card className="border-2 border-amber-200 bg-white shadow-xl rounded-3xl overflow-hidden animate-in fade-in">
-            <div className="bg-amber-50/80 border-b border-amber-200 px-6 sm:px-8 py-5 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-2xl bg-amber-500 text-white flex items-center justify-center shadow-sm">
-                  <Hourglass className="h-5 w-5" />
-                </div>
-                <div>
-                  <span className="text-[11px] font-black text-amber-800 uppercase tracking-widest bg-amber-200/80 px-2.5 py-0.5 rounded-full">
-                    Waiting for Approval
-                  </span>
-                  <h2 className="text-base sm:text-lg font-black text-slate-900 mt-1">
-                    Your KYC Application is Under Review
-                  </h2>
-                </div>
-              </div>
 
-              <Button
-                onClick={() => checkPartnerProfile(true)}
-                disabled={isCheckingStatus}
-                variant="outline"
-                className="h-9 px-4 rounded-xl border-amber-300 bg-white hover:bg-amber-50 text-amber-900 text-xs font-extrabold gap-1.5 cursor-pointer shadow-xs"
-              >
-                <RefreshCw className={cn("h-3.5 w-3.5", isCheckingStatus && "animate-spin")} />
-                <span>{isCheckingStatus ? 'Checking...' : 'Check Approval Status'}</span>
-              </Button>
-            </div>
-
-            <CardContent className="p-6 sm:p-8 space-y-6">
-              <div className="p-4.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-                <div className="flex items-start gap-3">
-                  <Lock className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
-                  <div className="space-y-1 text-xs leading-relaxed text-slate-700">
-                    <p className="font-extrabold text-slate-900 text-sm">
-                      Dashboard Access is Restricted Until Approved
-                    </p>
-                    <p className="font-medium">
-                      Your documents and partner application have been submitted successfully and are currently waiting for admin verification by the Maytri Group sales desk. Once approved, your account will be activated and you will automatically gain access to the dashboard.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Summary of Submitted Application */}
-              <div className="space-y-3">
-                <h3 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider">
-                  Submitted KYC Details
-                </h3>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-                  <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80">
-                    <p className="text-[10px] font-bold text-slate-500 uppercase">Partner Classification</p>
-                    <p className="font-black text-slate-900 mt-0.5">
-                      {existingProfile.partner_type === 'CP_HEAD' ? 'CP_Head' : 'Channel-Partner'}
-                    </p>
-                  </div>
-
-                  {existingProfile.company_name && (
-                    <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80">
-                      <p className="text-[10px] font-bold text-slate-500 uppercase">Company / Firm</p>
-                      <p className="font-black text-slate-900 mt-0.5 truncate">
-                        {existingProfile.company_name}
-                      </p>
-                    </div>
-                  )}
-
-                  <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80">
-                    <p className="text-[10px] font-bold text-slate-500 uppercase">Verification Status</p>
-                    <p className="font-black text-amber-700 mt-0.5 flex items-center gap-1.5">
-                      <Clock className="h-3.5 w-3.5" />
-                      <span>{existingProfile.kyc_status || 'SUBMITTED'}</span>
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Support info */}
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-slate-100 text-xs text-slate-600">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-emerald-600" />
-                  <span>Verification typically completes within 24 hours.</span>
-                </div>
-                <div className="font-bold text-slate-800">
-                  Need assistance? Call desk: <span className="text-[#0092b3]">+91 40 6800 9999</span>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        )}
 
         {/* STATE 3: APPROVED SCREEN (UNLOCKED DASHBOARD) */}
         {isApproved && (
@@ -662,30 +656,39 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
               onClick={onNavigateToDashboard}
               className="h-11 px-8 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-emerald-600/30 cursor-pointer gap-2 mx-auto"
             >
-              <span>ENTER CRM DASHBOARD</span>
+              <span>ENTER DASHBOARD</span>
               <ArrowRight className="h-4 w-4" />
             </Button>
           </Card>
         )}
 
-        {/* STATE 4: KYC APPLICATION FORM (WHEN NO KYC SUBMITTED YET) */}
-        {!existingProfile && (
-          <Card className="border border-slate-200 shadow-lg bg-white rounded-3xl overflow-hidden">
-            <div className="border-b border-slate-100 bg-slate-50/70 px-6 sm:px-8 py-4.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        {/* KYC POPUP APPLICATION DIALOG */}
+        <Dialog open={isKycModalOpen} onOpenChange={setIsKycModalOpen}>
+          <DialogContent className="max-w-3xl sm:max-w-4xl max-h-[90vh] p-0 overflow-hidden bg-white rounded-3xl border border-slate-200 shadow-2xl flex flex-col">
+            {/* Modal Header */}
+            <div className="border-b border-slate-100 bg-slate-50/90 px-6 sm:px-8 py-4 flex items-center justify-between gap-2 shrink-0">
               <div>
-                <h2 className="text-base sm:text-lg font-black text-slate-900">
+                <DialogTitle className="text-base sm:text-lg font-black text-slate-900">
                   Channel Partner KYC Application Form
-                </h2>
-                <p className="text-xs text-slate-600 font-medium">
+                </DialogTitle>
+                <DialogDescription className="text-xs text-slate-600 font-medium mt-0.5">
                   Please provide accurate details matching your official government identity documents
-                </p>
+                </DialogDescription>
               </div>
-              <span className="text-[11px] font-bold text-red-600 bg-red-50 border border-red-200 px-3 py-1 rounded-full w-fit flex items-center gap-1">
+              <span className="text-[11px] font-bold text-red-600 bg-red-50 border border-red-200 px-3 py-1 rounded-full w-fit hidden sm:flex items-center gap-1">
                 <span className="text-red-500 font-black">*</span> All marked fields are mandatory
               </span>
             </div>
 
-            <CardContent className="p-6 sm:p-8">
+            {/* Modal Body - Scrollable Form */}
+            <div className="flex-1 overflow-y-auto p-6 sm:p-8 space-y-6">
+              {errorMessage && (
+                <div className="flex items-center gap-2.5 p-3.5 rounded-2xl bg-rose-50 border border-rose-300 text-rose-800 text-xs font-bold shadow-sm animate-in fade-in">
+                  <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
+                  <span className="flex-1">{errorMessage}</span>
+                </div>
+              )}
+
               <form onSubmit={handleSubmitKyc} className="space-y-7">
                 {/* SECTION 1: PARTNER CLASSIFICATION & BUSINESS */}
                 <div className="space-y-4">
@@ -708,9 +711,6 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
                         readOnly
                         className="h-10 bg-slate-100 border-slate-300 text-xs font-extrabold text-slate-900 rounded-xl cursor-not-allowed select-none"
                       />
-                      <p className="text-[10px] text-slate-500 font-medium">
-                        Linked directly from live user profile API
-                      </p>
                     </div>
 
                     {/* Partner Type */}
@@ -734,18 +734,13 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
                         <option value="CP_HEAD">CP_Head</option>
                         <option value="CHANNEL_PARTNER">Channel-Partner</option>
                       </select>
-                      <p className="text-[10px] text-slate-500 font-medium">
-                        {formData.partner_type === 'CP_HEAD'
-                          ? 'Master partner managing associate network'
-                          : 'Individual channel partner under a head partner'}
-                      </p>
                     </div>
 
-                    {/* Sourcing Code (Disabled for CP_Head, enabled & required for Channel-Partner) */}
+                    {/* Superior Code (Disabled for CP_Head, enabled & required for Channel-Partner) */}
                     <div className="space-y-1.5">
                       <label className="text-xs font-bold text-slate-800 block flex items-center justify-between">
                         <span>
-                          Sourcing Code {formData.partner_type === 'CHANNEL_PARTNER' ? <span className="text-red-500 font-bold ml-0.5">*</span> : <span className="text-slate-400 font-medium text-[10px]">(Disabled)</span>}
+                          Superior Code {formData.partner_type === 'CHANNEL_PARTNER' ? <span className="text-red-500 font-bold ml-0.5">*</span> : <span className="text-slate-400 font-medium text-[10px]">(Disabled)</span>}
                         </span>
                         {formData.partner_type === 'CP_HEAD' && (
                           <span className="text-[10px] font-bold text-slate-400">Not Applicable</span>
@@ -754,7 +749,7 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
                       <Input
                         placeholder={
                           formData.partner_type === 'CHANNEL_PARTNER'
-                            ? 'Enter Sourcing Code (e.g. DEVARA9309)'
+                            ? 'Enter Superior Code (e.g. DEVARA9309)'
                             : 'Disabled for CP_Head'
                         }
                         disabled={formData.partner_type === 'CP_HEAD'}
@@ -768,11 +763,6 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
                         )}
                         required={formData.partner_type === 'CHANNEL_PARTNER'}
                       />
-                      <p className="text-[10px] text-slate-500 font-medium">
-                        {formData.partner_type === 'CHANNEL_PARTNER'
-                          ? 'Enter the mandatory Sourcing / Superior Partner code'
-                          : 'Sourcing code is not required for CP_Head'}
-                      </p>
                     </div>
 
                     {/* Company / Firm Name */}
@@ -972,8 +962,6 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
                   </div>
                 </div>
 
-
-
                 {/* SECTION 5: DOCUMENT UPLOADS */}
                 <div className="space-y-4">
                   <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
@@ -1113,6 +1101,14 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
 
                   <div className="flex items-center gap-3 w-full sm:w-auto">
                     <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setIsKycModalOpen(false)}
+                      className="w-full sm:w-auto h-11 px-5 rounded-xl border-slate-300 text-slate-700 font-bold text-xs cursor-pointer"
+                    >
+                      Cancel
+                    </Button>
+                    <Button
                       type="submit"
                       disabled={isSubmitting}
                       className="w-full sm:w-auto h-11 px-8 bg-[#0092b3] hover:bg-[#007d99] text-white font-extrabold text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-[#0092b3]/30 cursor-pointer transition-all flex items-center justify-center gap-2"
@@ -1132,9 +1128,11 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
                   </div>
                 </div>
               </form>
-            </CardContent>
-          </Card>
-        )}
+            </div>
+          </DialogContent>
+        </Dialog>
+
+
       </main>
 
       {/* FOOTER */}

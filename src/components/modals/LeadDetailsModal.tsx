@@ -23,7 +23,7 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { ApiService } from '@/services/apiService'
 import type { BackendLeadActivity } from '@/services/apiService'
-import type { Lead } from '@/data/crmData'
+import type { Lead } from '@/data/appData'
 
 interface LeadDetailsModalProps {
   lead: Lead | null
