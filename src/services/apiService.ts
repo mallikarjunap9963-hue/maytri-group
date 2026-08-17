@@ -138,7 +138,9 @@ export const AuthToken = {
   setUser: (user: BackendUser) => localStorage.setItem('maytri_user', JSON.stringify(user)),
 }
 
-// Reusable HTTP fetcher with Bearer Authorization and Auto Refresh
+const DIRECT_BACKEND_URL = 'https://maytri-channel-partner-backend.onrender.com'
+
+// Reusable HTTP fetcher with Bearer Authorization, Auto Refresh, and direct fallback
 async function apiFetch<T = any>(
   endpoint: string,
   options: RequestInit = {}
@@ -149,7 +151,8 @@ async function apiFetch<T = any>(
     cleanEndpoint = `/api${cleanEndpoint}`
   }
 
-  const url = `${base}${cleanEndpoint}`
+  const primaryUrl = `${base}${cleanEndpoint}`
+  const directUrl = `${DIRECT_BACKEND_URL}${cleanEndpoint}`
   const token = AuthToken.getAccess()
 
   const headers: Record<string, string> = {
@@ -164,13 +167,41 @@ async function apiFetch<T = any>(
     headers['Content-Type'] = 'application/json'
   }
 
-  try {
-    const res = await fetch(url, { ...options, headers })
+  const executeFetch = async (targetUrl: string) => {
+    const res = await fetch(targetUrl, { ...options, headers })
+    const contentType = (res.headers.get('content-type') || '').toLowerCase()
+
+    // If proxy rewrite returns index.html (content-type: text/html), treat as proxy miss
+    if (contentType.includes('text/html')) {
+      throw new Error('Received HTML response instead of JSON from API proxy')
+    }
+
     let data: any = null
     try {
       data = await res.json()
     } catch {
       // response might be empty or non-JSON
+    }
+    return { res, data }
+  }
+
+  try {
+    let res: Response
+    let data: any
+
+    try {
+      const result = await executeFetch(primaryUrl)
+      res = result.res
+      data = result.data
+    } catch (primaryErr) {
+      if (primaryUrl !== directUrl) {
+        console.warn(`[API] Proxy call to ${primaryUrl} failed/returned HTML, retrying direct backend ${directUrl}...`)
+        const result = await executeFetch(directUrl)
+        res = result.res
+        data = result.data
+      } else {
+        throw primaryErr
+      }
     }
 
     if (res.status === 401 && AuthToken.getRefresh() && !endpoint.includes('/refresh')) {
@@ -178,7 +209,8 @@ async function apiFetch<T = any>(
       const refreshed = await ApiService.refreshToken()
       if (refreshed.ok && refreshed.data?.access_token) {
         headers['Authorization'] = `Bearer ${refreshed.data.access_token}`
-        const retryRes = await fetch(url, { ...options, headers })
+        const retryUrl = primaryUrl !== directUrl ? directUrl : primaryUrl
+        const retryRes = await fetch(retryUrl, { ...options, headers })
         const retryData = await retryRes.json().catch(() => null)
         return {
           ok: retryRes.ok,
@@ -197,7 +229,7 @@ async function apiFetch<T = any>(
         status: res.status,
         message:
           data?.message ||
-          'Backend Database Error: Database host is unreachable on Render (MySQL OperationalError). Please check Aiven/Render DB connection.',
+          'Backend Database Error: Database host is unreachable on Render. Please check backend connection.',
         errors: data?.errors,
       }
     }

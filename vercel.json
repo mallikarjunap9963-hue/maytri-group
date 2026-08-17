@@ -1,8 +1,8 @@
 {
   "rewrites": [
     {
-      "source": "/api/:match*",
-      "destination": "https://maytri-channel-partner-backend.onrender.com/api/:match*"
+      "source": "/api/:path*",
+      "destination": "https://maytri-channel-partner-backend.onrender.com/api/:path*"
     },
     {
       "source": "/(.*)",
