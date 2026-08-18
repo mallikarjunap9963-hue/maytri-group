@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
+import logoPng from '@/assets/logo.png'
 import { MaytriLogo } from '@/components/common/MaytriLogo'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -104,6 +105,7 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
   // Document Uploads
   const [panFile, setPanFile] = useState<File | null>(null)
   const [aadharFile, setAadharFile] = useState<File | null>(null)
+  const [chequeFile, setChequeFile] = useState<File | null>(null)
 
   // Feedback & Loading State
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -113,9 +115,11 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
   // File drag states
   const [panDragOver, setPanDragOver] = useState(false)
   const [aadharDragOver, setAadharDragOver] = useState(false)
+  const [chequeDragOver, setChequeDragOver] = useState(false)
 
   const panInputRef = useRef<HTMLInputElement>(null)
   const aadharInputRef = useRef<HTMLInputElement>(null)
+  const chequeInputRef = useRef<HTMLInputElement>(null)
 
   // Check if partner already has a profile submitted
   const checkPartnerProfile = async (showFeedback = false) => {
@@ -190,6 +194,16 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
     if (errorMessage) setErrorMessage(null)
   }
 
+  const handleChequeFileSelect = (file: File | null) => {
+    if (!file) return
+    if (file.size > 10 * 1024 * 1024) {
+      setErrorMessage('Cancelled Cheque Document file size must be less than 10MB')
+      return
+    }
+    setChequeFile(file)
+    if (errorMessage) setErrorMessage(null)
+  }
+
   const handleSubmitKyc = async (e: React.FormEvent) => {
     e.preventDefault()
     setErrorMessage(null)
@@ -201,12 +215,7 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
       return
     }
 
-    if (!formData.address.trim() || !formData.city.trim() || !formData.state.trim() || !formData.pincode.trim()) {
-      setErrorMessage('Please fill in complete registered address, city, state, and pincode.')
-      return
-    }
-
-    if (formData.pincode.replace(/\D/g, '').length !== 6) {
+    if (formData.pincode.trim() && formData.pincode.replace(/\D/g, '').length !== 6) {
       setErrorMessage('Please enter a valid 6-digit Pincode.')
       return
     }
@@ -223,16 +232,26 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
       return
     }
 
-    if (!formData.bank_name.trim() || !formData.bank_account_number.trim() || !formData.bank_ifsc.trim()) {
-      setErrorMessage('Please fill in complete bank account details.')
-      return
-    }
-
-    if (formData.confirm_bank_account && formData.bank_account_number !== formData.confirm_bank_account) {
+    if (formData.confirm_bank_account.trim() && formData.bank_account_number.trim() && formData.bank_account_number.trim() !== formData.confirm_bank_account.trim()) {
       setErrorMessage('Bank account numbers do not match. Please verify.')
       return
     }
 
+    // Mandatory Document Validations
+    if (!panFile) {
+      setErrorMessage('Please upload your PAN Card document (JPG, PNG, or PDF).')
+      return
+    }
+
+    if (!aadharFile) {
+      setErrorMessage('Please upload your Aadhaar Card document (JPG, PNG, or PDF).')
+      return
+    }
+
+    if (!chequeFile) {
+      setErrorMessage('Please upload your Cancelled Cheque / Bank Proof document (JPG, PNG, or PDF).')
+      return
+    }
 
     setIsSubmitting(true)
 
@@ -259,6 +278,10 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
     }
     if (aadharFile) {
       form.append('aadhar_document', aadharFile)
+    }
+    if (chequeFile) {
+      form.append('cheque_document', chequeFile)
+      form.append('bank_document', chequeFile)
     }
 
     try {
@@ -363,7 +386,7 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
           {/* Centered Zoomed Logo Container */}
           <div className="absolute inset-2.5 rounded-full bg-white flex items-center justify-center p-2 shadow-sm border border-slate-100 overflow-hidden">
             <img
-              src="/maytri-logo.png"
+              src={logoPng}
               onError={(e) => {
                 ;(e.target as HTMLImageElement).src = '/maytri-logo.svg'
               }}
@@ -387,10 +410,9 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
         {/* Logout Action */}
         <div className="flex items-center gap-2">
           <Button
-            variant="ghost"
             onClick={onLogout}
             title="Sign Out"
-            className="h-9 px-3.5 text-xs font-bold text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
+            className="h-9 px-4 text-xs font-bold text-white bg-red-600 hover:bg-red-700 active:bg-red-800 rounded-xl shadow-md shadow-red-600/25 border border-red-500 transition-all cursor-pointer flex items-center gap-1.5"
           >
             <LogOut className="h-4 w-4" />
             <span>Sign Out</span>
@@ -603,7 +625,7 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
                   {/* Phone Support */}
                   <a
-                    href="tel:+914068009999"
+                    href="tel:040-24200456"
                     className="p-4 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-[#0092b3]/5 hover:border-[#0092b3]/40 transition-all flex items-center gap-3.5 group cursor-pointer"
                   >
                     <div className="h-10 w-10 rounded-xl bg-[#0092b3]/10 text-[#0092b3] flex items-center justify-center shrink-0 group-hover:bg-[#0092b3] group-hover:text-white transition-colors">
@@ -611,22 +633,22 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
                     </div>
                     <div>
                       <p className="text-[10px] font-bold text-slate-500 uppercase">Call Support Desk</p>
-                      <p className="text-sm font-black text-slate-900">+91 40 6800 9999</p>
+                      <p className="text-sm font-black text-slate-900">040-24200456</p>
                       <p className="text-[10px] text-slate-500 font-medium">Mon - Sat: 9:30 AM - 6:30 PM</p>
                     </div>
                   </a>
 
                   {/* Email Support */}
                   <a
-                    href="mailto:support@maytrigroup.in?subject=KYC%20Rejection%20Assistance"
+                    href="mailto:sales@maytrigroup.in?subject=KYC%20Rejection%20Assistance"
                     className="p-4 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-[#0092b3]/5 hover:border-[#0092b3]/40 transition-all flex items-center gap-3.5 group cursor-pointer"
                   >
                     <div className="h-10 w-10 rounded-xl bg-[#0092b3]/10 text-[#0092b3] flex items-center justify-center shrink-0 group-hover:bg-[#0092b3] group-hover:text-white transition-colors">
                       <Mail className="h-5 w-5" />
                     </div>
                     <div>
-                      <p className="text-[10px] font-bold text-slate-500 uppercase">Email Support Team</p>
-                      <p className="text-sm font-black text-slate-900">support@maytrigroup.in</p>
+                      <p className="text-[10px] font-bold text-slate-500 uppercase">Email Us</p>
+                      <p className="text-sm font-black text-slate-900">sales@maytrigroup.in</p>
                       <p className="text-[10px] text-slate-500 font-medium">Response within 2-4 hours</p>
                     </div>
                   </a>
@@ -793,14 +815,13 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
                     {/* Address */}
                     <div className="space-y-1.5">
                       <label className="text-xs font-bold text-slate-800 block">
-                        Office / Residential Address <span className="text-red-500 font-bold ml-0.5">*</span>
+                        Office / Residential Address
                       </label>
                       <Input
                         placeholder="Enter flat/door no, building, street, area, landmark"
                         value={formData.address}
                         onChange={(e) => handleInputChange('address', e.target.value)}
                         className="h-10 bg-white border-slate-300 text-xs font-semibold text-slate-900 rounded-xl"
-                        required
                       />
                     </div>
 
@@ -808,35 +829,33 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
                       {/* City */}
                       <div className="space-y-1.5">
                         <label className="text-xs font-bold text-slate-800 block">
-                          City <span className="text-red-500 font-bold ml-0.5">*</span>
+                          City
                         </label>
                         <Input
                           placeholder="Enter city (e.g. Hyderabad)"
                           value={formData.city}
                           onChange={(e) => handleInputChange('city', e.target.value)}
                           className="h-10 bg-white border-slate-300 text-xs font-semibold text-slate-900 rounded-xl"
-                          required
                         />
                       </div>
 
                       {/* State */}
                       <div className="space-y-1.5">
                         <label className="text-xs font-bold text-slate-800 block">
-                          State <span className="text-red-500 font-bold ml-0.5">*</span>
+                          State
                         </label>
                         <Input
                           placeholder="Enter state (e.g. Telangana)"
                           value={formData.state}
                           onChange={(e) => handleInputChange('state', e.target.value)}
                           className="h-10 bg-white border-slate-300 text-xs font-semibold text-slate-900 rounded-xl"
-                          required
                         />
                       </div>
 
                       {/* Pincode */}
                       <div className="space-y-1.5">
                         <label className="text-xs font-bold text-slate-800 block">
-                          Pincode (6 digits) <span className="text-red-500 font-bold ml-0.5">*</span>
+                          Pincode (6 digits)
                         </label>
                         <Input
                           placeholder="Enter 6-digit PIN"
@@ -844,7 +863,6 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
                           value={formData.pincode}
                           onChange={(e) => handleInputChange('pincode', e.target.value.replace(/\D/g, ''))}
                           className="h-10 bg-white border-slate-300 text-xs font-semibold text-slate-900 rounded-xl font-mono"
-                          required
                         />
                       </div>
                     </div>
@@ -906,49 +924,46 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
                     {/* Bank Name */}
                     <div className="space-y-1.5 sm:col-span-2 lg:col-span-1">
                       <label className="text-xs font-bold text-slate-800 block">
-                        Bank Name <span className="text-red-500 font-bold ml-0.5">*</span>
+                        Bank Name
                       </label>
                       <Input
                         placeholder="Enter bank name (e.g. HDFC Bank)"
                         value={formData.bank_name}
                         onChange={(e) => handleInputChange('bank_name', e.target.value)}
                         className="h-10 bg-white border-slate-300 text-xs font-semibold text-slate-900 rounded-xl"
-                        required
                       />
                     </div>
 
                     {/* Bank Account Number */}
                     <div className="space-y-1.5 sm:col-span-2 lg:col-span-1">
                       <label className="text-xs font-bold text-slate-800 block">
-                        Account Number <span className="text-red-500 font-bold ml-0.5">*</span>
+                        Account Number
                       </label>
                       <Input
                         placeholder="Enter account number"
                         value={formData.bank_account_number}
                         onChange={(e) => handleInputChange('bank_account_number', e.target.value.replace(/\s/g, ''))}
                         className="h-10 bg-white border-slate-300 text-xs font-bold text-slate-900 rounded-xl font-mono"
-                        required
                       />
                     </div>
 
                     {/* Confirm Account Number */}
                     <div className="space-y-1.5 sm:col-span-2 lg:col-span-1">
                       <label className="text-xs font-bold text-slate-800 block">
-                        Confirm Account <span className="text-red-500 font-bold ml-0.5">*</span>
+                        Confirm Account
                       </label>
                       <Input
                         placeholder="Re-enter account number"
                         value={formData.confirm_bank_account}
                         onChange={(e) => handleInputChange('confirm_bank_account', e.target.value.replace(/\s/g, ''))}
                         className="h-10 bg-white border-slate-300 text-xs font-bold text-slate-900 rounded-xl font-mono"
-                        required
                       />
                     </div>
 
                     {/* IFSC Code */}
                     <div className="space-y-1.5 sm:col-span-2 lg:col-span-1">
                       <label className="text-xs font-bold text-slate-800 block">
-                        IFSC Code <span className="text-red-500 font-bold ml-0.5">*</span>
+                        IFSC Code
                       </label>
                       <Input
                         placeholder="e.g. HDFC0001234"
@@ -956,7 +971,6 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
                         value={formData.bank_ifsc}
                         onChange={(e) => handleInputChange('bank_ifsc', e.target.value.toUpperCase())}
                         className="h-10 bg-white border-slate-300 text-xs font-extrabold text-slate-900 rounded-xl font-mono uppercase"
-                        required
                       />
                     </div>
                   </div>
@@ -964,15 +978,20 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
 
                 {/* SECTION 5: DOCUMENT UPLOADS */}
                 <div className="space-y-4">
-                  <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
-                    <Upload className="h-4 w-4 text-[#0092b3]" />
-                    <h3 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider">
-                      5. Supporting KYC Document Uploads (JPG / PNG / PDF)
-                    </h3>
+                  <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                    <div className="flex items-center gap-2">
+                      <Upload className="h-4 w-4 text-[#0092b3]" />
+                      <h3 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider">
+                        5. Mandatory KYC Document Uploads (JPG / PNG / PDF)
+                      </h3>
+                    </div>
+                    <span className="text-[11px] font-bold text-red-500 bg-red-50 px-2 py-0.5 rounded-md border border-red-200">
+                      All 3 files required *
+                    </span>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {/* PAN Card Upload Box */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                    {/* 1. PAN Card Upload Box */}
                     <div
                       onDragOver={(e) => {
                         e.preventDefault()
@@ -988,7 +1007,7 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
                       }}
                       onClick={() => panInputRef.current?.click()}
                       className={cn(
-                        'border-2 border-dashed rounded-2xl p-5 text-center cursor-pointer transition-all flex flex-col items-center justify-center gap-2 min-h-[140px]',
+                        'border-2 border-dashed rounded-2xl p-4 text-center cursor-pointer transition-all flex flex-col items-center justify-center gap-2 min-h-[140px]',
                         panDragOver
                           ? 'border-[#0092b3] bg-[#0092b3]/5'
                           : panFile
@@ -1006,10 +1025,10 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
 
                       {panFile ? (
                         <div className="space-y-1">
-                          <div className="h-10 w-10 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
-                            <FileCheck className="h-5 w-5" />
+                          <div className="h-9 w-9 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
+                            <FileCheck className="h-4.5 w-4.5" />
                           </div>
-                          <p className="text-xs font-extrabold text-slate-900 truncate max-w-[240px]">
+                          <p className="text-xs font-extrabold text-slate-900 truncate max-w-[200px]">
                             {panFile.name}
                           </p>
                           <p className="text-[10px] text-emerald-700 font-bold">
@@ -1018,20 +1037,20 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
                         </div>
                       ) : (
                         <div className="space-y-1">
-                          <div className="h-10 w-10 rounded-full bg-[#0092b3]/10 text-[#0092b3] flex items-center justify-center mx-auto">
-                            <Upload className="h-5 w-5" />
+                          <div className="h-9 w-9 rounded-full bg-[#0092b3]/10 text-[#0092b3] flex items-center justify-center mx-auto">
+                            <Upload className="h-4.5 w-4.5" />
                           </div>
                           <p className="text-xs font-bold text-slate-800">
-                            Upload PAN Card Document <span className="text-slate-400 font-normal text-[10px]">(Optional)</span>
+                            1. PAN Card Document <span className="text-red-500 font-bold ml-0.5">*</span>
                           </p>
                           <p className="text-[10px] text-slate-500 font-medium">
-                            Drag & drop or browse file (Max 10MB)
+                            Drag & drop or browse (Max 10MB)
                           </p>
                         </div>
                       )}
                     </div>
 
-                    {/* Aadhaar Card Upload Box */}
+                    {/* 2. Aadhaar Card Upload Box */}
                     <div
                       onDragOver={(e) => {
                         e.preventDefault()
@@ -1047,7 +1066,7 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
                       }}
                       onClick={() => aadharInputRef.current?.click()}
                       className={cn(
-                        'border-2 border-dashed rounded-2xl p-5 text-center cursor-pointer transition-all flex flex-col items-center justify-center gap-2 min-h-[140px]',
+                        'border-2 border-dashed rounded-2xl p-4 text-center cursor-pointer transition-all flex flex-col items-center justify-center gap-2 min-h-[140px]',
                         aadharDragOver
                           ? 'border-[#0092b3] bg-[#0092b3]/5'
                           : aadharFile
@@ -1065,10 +1084,10 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
 
                       {aadharFile ? (
                         <div className="space-y-1">
-                          <div className="h-10 w-10 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
-                            <FileCheck className="h-5 w-5" />
+                          <div className="h-9 w-9 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
+                            <FileCheck className="h-4.5 w-4.5" />
                           </div>
-                          <p className="text-xs font-extrabold text-slate-900 truncate max-w-[240px]">
+                          <p className="text-xs font-extrabold text-slate-900 truncate max-w-[200px]">
                             {aadharFile.name}
                           </p>
                           <p className="text-[10px] text-emerald-700 font-bold">
@@ -1077,14 +1096,73 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
                         </div>
                       ) : (
                         <div className="space-y-1">
-                          <div className="h-10 w-10 rounded-full bg-[#0092b3]/10 text-[#0092b3] flex items-center justify-center mx-auto">
-                            <Upload className="h-5 w-5" />
+                          <div className="h-9 w-9 rounded-full bg-[#0092b3]/10 text-[#0092b3] flex items-center justify-center mx-auto">
+                            <Upload className="h-4.5 w-4.5" />
                           </div>
                           <p className="text-xs font-bold text-slate-800">
-                            Upload Aadhaar / Cheque Document <span className="text-slate-400 font-normal text-[10px]">(Optional)</span>
+                            2. Aadhaar Card Document <span className="text-red-500 font-bold ml-0.5">*</span>
                           </p>
                           <p className="text-[10px] text-slate-500 font-medium">
-                            Drag & drop or browse file (Max 10MB)
+                            Drag & drop or browse (Max 10MB)
+                          </p>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* 3. Cancelled Cheque Upload Box */}
+                    <div
+                      onDragOver={(e) => {
+                        e.preventDefault()
+                        setChequeDragOver(true)
+                      }}
+                      onDragLeave={() => setChequeDragOver(false)}
+                      onDrop={(e) => {
+                        e.preventDefault()
+                        setChequeDragOver(false)
+                        if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                          handleChequeFileSelect(e.dataTransfer.files[0])
+                        }
+                      }}
+                      onClick={() => chequeInputRef.current?.click()}
+                      className={cn(
+                        'border-2 border-dashed rounded-2xl p-4 text-center cursor-pointer transition-all flex flex-col items-center justify-center gap-2 min-h-[140px]',
+                        chequeDragOver
+                          ? 'border-[#0092b3] bg-[#0092b3]/5'
+                          : chequeFile
+                            ? 'border-emerald-400 bg-emerald-50/50'
+                            : 'border-slate-300 hover:border-[#0092b3] bg-slate-50/50'
+                      )}
+                    >
+                      <input
+                        ref={chequeInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,application/pdf"
+                        className="hidden"
+                        onChange={(e) => e.target.files && handleChequeFileSelect(e.target.files[0])}
+                      />
+
+                      {chequeFile ? (
+                        <div className="space-y-1">
+                          <div className="h-9 w-9 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
+                            <FileCheck className="h-4.5 w-4.5" />
+                          </div>
+                          <p className="text-xs font-extrabold text-slate-900 truncate max-w-[200px]">
+                            {chequeFile.name}
+                          </p>
+                          <p className="text-[10px] text-emerald-700 font-bold">
+                            {(chequeFile.size / 1024).toFixed(1)} KB • Click to change
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="space-y-1">
+                          <div className="h-9 w-9 rounded-full bg-[#0092b3]/10 text-[#0092b3] flex items-center justify-center mx-auto">
+                            <Upload className="h-4.5 w-4.5" />
+                          </div>
+                          <p className="text-xs font-bold text-slate-800">
+                            3. Cancelled Cheque <span className="text-red-500 font-bold ml-0.5">*</span>
+                          </p>
+                          <p className="text-[10px] text-slate-500 font-medium">
+                            Drag & drop or browse (Max 10MB)
                           </p>
                         </div>
                       )}
@@ -1139,9 +1217,9 @@ export const WelcomeKycPage: React.FC<WelcomeKycPageProps> = ({
       <footer className="w-full bg-white border-t border-slate-200 px-6 py-4 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 font-medium gap-2">
         <div>© 2026 Maytri Group. All rights reserved. RERA Registered: https://rera.telangana.gov.in/</div>
         <div className="flex items-center gap-4 font-bold text-slate-700">
-          <span>Support: +91 40 6800 9999</span>
+          <span>Support: 040-24200456</span>
           <span>•</span>
-          <span>support@maytrigroup.in</span>
+          <span>Email Us: sales@maytrigroup.in</span>
         </div>
       </footer>
     </div>

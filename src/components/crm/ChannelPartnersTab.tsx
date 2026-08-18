@@ -70,6 +70,7 @@ export const ChannelPartnersTab: React.FC = () => {
 
   const [panDoc, setPanDoc] = useState<File | null>(null)
   const [aadharDoc, setAadharDoc] = useState<File | null>(null)
+  const [chequeDoc, setChequeDoc] = useState<File | null>(null)
 
   // Fetch partners from backend on mount
   useEffect(() => {
@@ -168,6 +169,13 @@ export const ChannelPartnersTab: React.FC = () => {
       formData.append('aadhar_document', aadharDoc)
     } else {
       formData.append('aadhar_document', new Blob(['AADHAAR CARD COPY'], { type: 'text/plain' }), 'aadhar_card.txt')
+    }
+
+    if (chequeDoc) {
+      formData.append('cheque_document', chequeDoc)
+      formData.append('bank_document', chequeDoc)
+    } else {
+      formData.append('cheque_document', new Blob(['CANCELLED CHEQUE COPY'], { type: 'text/plain' }), 'cheque.txt')
     }
 
     try {
@@ -440,13 +448,12 @@ export const ChannelPartnersTab: React.FC = () => {
 
             {/* Section 2: Address */}
             <div className="space-y-2">
-              <label className="font-bold text-slate-700 block">Registered Office Address *</label>
+              <label className="font-bold text-slate-700 block">Registered Office Address</label>
               <Input
                 value={kycForm.address}
                 onChange={(e) => setKycForm({ ...kycForm, address: e.target.value })}
                 placeholder="Door No, Street, Landmark"
                 className="h-8.5 text-xs"
-                required
               />
               <div className="grid grid-cols-3 gap-2">
                 <Input
@@ -454,21 +461,18 @@ export const ChannelPartnersTab: React.FC = () => {
                   onChange={(e) => setKycForm({ ...kycForm, city: e.target.value })}
                   placeholder="City"
                   className="h-8.5 text-xs"
-                  required
                 />
                 <Input
                   value={kycForm.state}
                   onChange={(e) => setKycForm({ ...kycForm, state: e.target.value })}
                   placeholder="State"
                   className="h-8.5 text-xs"
-                  required
                 />
                 <Input
                   value={kycForm.pincode}
                   onChange={(e) => setKycForm({ ...kycForm, pincode: e.target.value })}
                   placeholder="Pincode"
                   className="h-8.5 text-xs"
-                  required
                 />
               </div>
             </div>
@@ -502,42 +506,39 @@ export const ChannelPartnersTab: React.FC = () => {
               <span className="text-[11px] font-extrabold text-slate-900 block">Bank Account for Commission Payouts</span>
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="font-bold text-slate-600 block text-[10px] mb-0.5">Bank Name *</label>
+                  <label className="font-bold text-slate-600 block text-[10px] mb-0.5">Bank Name</label>
                   <Input
                     value={kycForm.bank_name}
                     onChange={(e) => setKycForm({ ...kycForm, bank_name: e.target.value })}
                     placeholder="HDFC / ICICI / SBI"
                     className="h-8 text-xs bg-white"
-                    required
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-600 block text-[10px] mb-0.5">Account Number *</label>
+                  <label className="font-bold text-slate-600 block text-[10px] mb-0.5">Account Number</label>
                   <Input
                     value={kycForm.bank_account_number}
                     onChange={(e) => setKycForm({ ...kycForm, bank_account_number: e.target.value })}
                     placeholder="Account Number"
                     className="h-8 text-xs bg-white font-mono"
-                    required
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-600 block text-[10px] mb-0.5">IFSC Code *</label>
+                  <label className="font-bold text-slate-600 block text-[10px] mb-0.5">IFSC Code</label>
                   <Input
                     value={kycForm.bank_ifsc}
                     onChange={(e) => setKycForm({ ...kycForm, bank_ifsc: e.target.value.toUpperCase() })}
                     placeholder="HDFC0001234"
                     className="h-8 text-xs bg-white font-mono"
-                    required
                   />
                 </div>
               </div>
             </div>
 
             {/* Section 5: Document Uploads */}
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-3 gap-2.5">
               <div>
-                <label className="font-bold text-slate-700 block mb-1">PAN Document (PDF/Image) *</label>
+                <label className="font-bold text-slate-700 block mb-1">PAN Document *</label>
                 <input
                   type="file"
                   onChange={(e) => setPanDoc(e.target.files?.[0] || null)}
@@ -545,10 +546,18 @@ export const ChannelPartnersTab: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="font-bold text-slate-700 block mb-1">Aadhaar Document (PDF/Image) *</label>
+                <label className="font-bold text-slate-700 block mb-1">Aadhaar Document *</label>
                 <input
                   type="file"
                   onChange={(e) => setAadharDoc(e.target.files?.[0] || null)}
+                  className="w-full text-xs text-slate-600 file:mr-2 file:py-1 file:px-2 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-[#0092b3]/10 file:text-[#0092b3]"
+                />
+              </div>
+              <div>
+                <label className="font-bold text-slate-700 block mb-1">Cancelled Cheque *</label>
+                <input
+                  type="file"
+                  onChange={(e) => setChequeDoc(e.target.files?.[0] || null)}
                   className="w-full text-xs text-slate-600 file:mr-2 file:py-1 file:px-2 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-[#0092b3]/10 file:text-[#0092b3]"
                 />
               </div>

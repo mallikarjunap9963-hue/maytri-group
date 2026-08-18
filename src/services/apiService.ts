@@ -151,8 +151,9 @@ async function apiFetch<T = any>(
     cleanEndpoint = `/api${cleanEndpoint}`
   }
 
-  const primaryUrl = `${base}${cleanEndpoint}`
+  const relativeUrl = cleanEndpoint
   const directUrl = `${DIRECT_BACKEND_URL}${cleanEndpoint}`
+  const primaryUrl = base ? `${base}${cleanEndpoint}` : relativeUrl
   const token = AuthToken.getAccess()
 
   const headers: Record<string, string> = {
@@ -186,21 +187,33 @@ async function apiFetch<T = any>(
   }
 
   try {
-    let res: Response
-    let data: any
+    let res!: Response
+    let data: any = null
 
     try {
       const result = await executeFetch(primaryUrl)
       res = result.res
       data = result.data
     } catch (primaryErr) {
-      if (primaryUrl !== directUrl) {
-        console.warn(`[API] Proxy call to ${primaryUrl} failed/returned HTML, retrying direct backend ${directUrl}...`)
-        const result = await executeFetch(directUrl)
-        res = result.res
-        data = result.data
-      } else {
-        throw primaryErr
+      const candidates = [relativeUrl, directUrl].filter((u) => u !== primaryUrl)
+      let lastErr = primaryErr
+      let succeeded = false
+
+      for (const fbUrl of candidates) {
+        try {
+          console.warn(`[API] Call to ${primaryUrl} failed, trying fallback ${fbUrl}...`)
+          const fbResult = await executeFetch(fbUrl)
+          res = fbResult.res
+          data = fbResult.data
+          succeeded = true
+          break
+        } catch (err) {
+          lastErr = err
+        }
+      }
+
+      if (!succeeded) {
+        throw lastErr
       }
     }
 
@@ -234,11 +247,14 @@ async function apiFetch<T = any>(
       }
     }
 
+    const isExplicitFail = data && data.success === false
+    const isSuccess = res.ok && !isExplicitFail
+
     return {
-      ok: res.ok,
+      ok: isSuccess,
       data,
       status: res.status,
-      message: data?.message || (res.ok ? undefined : `Request failed (${res.status})`),
+      message: data?.message || (isSuccess ? undefined : `Request failed (${res.status})`),
       errors: data?.errors,
     }
   } catch (err: any) {
@@ -275,23 +291,33 @@ export const ApiService = {
 
   // Auth: Send OTP
   async sendOtp(mobile: string) {
-    return apiFetch('/api/accounts/send-otp', {
+    const cleanMobile = mobile.replace(/[^0-9]/g, '').slice(-10)
+    const res = await apiFetch('/api/accounts/send-otp', {
       method: 'POST',
-      body: JSON.stringify({ mobile }),
+      body: JSON.stringify({ mobile: cleanMobile }),
     })
+    // If send-otp fails for non-validation reasons (e.g. 404/405/502), try resend-otp as fallback
+    if (!res.ok && res.status !== 400 && res.status !== 429 && res.status !== 500) {
+      return apiFetch('/api/accounts/resend-otp', {
+        method: 'POST',
+        body: JSON.stringify({ mobile: cleanMobile }),
+      })
+    }
+    return res
   },
 
   // Auth: Resend OTP
   async resendOtp(mobile: string) {
+    const cleanMobile = mobile.replace(/[^0-9]/g, '').slice(-10)
     const res = await apiFetch('/api/accounts/resend-otp', {
       method: 'POST',
-      body: JSON.stringify({ mobile }),
+      body: JSON.stringify({ mobile: cleanMobile }),
     })
-    // If resend-otp endpoint fails for any network/server error other than rate limit, try send-otp
+    // If resend-otp endpoint fails for any network/server error other than rate limit or validation, try send-otp
     if (!res.ok && res.status !== 429 && res.status !== 400) {
       return apiFetch('/api/accounts/send-otp', {
         method: 'POST',
-        body: JSON.stringify({ mobile }),
+        body: JSON.stringify({ mobile: cleanMobile }),
       })
     }
     return res
@@ -299,9 +325,10 @@ export const ApiService = {
 
   // Auth: Verify OTP
   async verifyOtp(mobile: string, otp: string) {
+    const cleanMobile = mobile.replace(/[^0-9]/g, '').slice(-10)
     return apiFetch('/api/accounts/verify-otp', {
       method: 'POST',
-      body: JSON.stringify({ mobile, otp }),
+      body: JSON.stringify({ mobile: cleanMobile, otp: otp.trim() }),
     })
   },
 

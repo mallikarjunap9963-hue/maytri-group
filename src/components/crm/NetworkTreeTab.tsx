@@ -472,7 +472,7 @@ export const NetworkTreeTab: React.FC = () => {
             className="h-9.5 px-4 text-xs font-bold border-slate-200 bg-white hover:bg-slate-50 text-slate-700 rounded-xl gap-1.5 cursor-pointer shadow-2xs"
           >
             <RefreshCw className={cn('h-3.5 w-3.5 text-[#0092b3]', loading && 'animate-spin')} />
-            <span>Refresh Tree</span>
+            <span>Refresh</span>
           </Button>
         </div>
       </div>

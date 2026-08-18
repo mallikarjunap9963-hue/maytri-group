@@ -1,18 +1,14 @@
 import React, { useState, useEffect } from 'react'
 import {
-  Search,
   Plus,
   Bell,
   Calendar,
-  ChevronDown,
   LogOut,
   User,
   Activity,
   CheckCircle2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Avatar } from '@/components/ui/avatar'
 import { MaytriLogo } from '@/components/common/MaytriLogo'
 import type { TabType } from '@/components/layout/Sidebar'
 import { cn } from '@/lib/utils'
@@ -138,27 +134,6 @@ export const Header: React.FC<HeaderProps> = ({
         <MaytriLogo size="md" />
       </div>
 
-      {/* Center Search Bar */}
-      <div className="hidden lg:flex items-center flex-1 max-w-md mx-6">
-        <div className="relative w-full">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
-          <Input
-            placeholder="Search leads, project..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9 h-9.5 bg-slate-50/80 border-slate-200 text-xs font-semibold text-slate-900 placeholder:text-slate-500 focus-visible:ring-1 focus-visible:ring-[#0092b3] rounded-xl"
-          />
-          {searchQuery && (
-            <button
-              onClick={() => setSearchQuery('')}
-              className="absolute right-3 top-2 text-xs font-bold text-slate-500 hover:text-black"
-            >
-              Clear
-            </button>
-          )}
-        </div>
-      </div>
-
       {/* Right Quick Actions */}
       <div className="flex items-center gap-3">
         <Button
@@ -173,36 +148,29 @@ export const Header: React.FC<HeaderProps> = ({
 
         <div className="h-6 w-px bg-slate-200 mx-1 hidden sm:block" />
 
-        {/* User Profile Info with Live API Details */}
-        <div className="flex items-center gap-2.5 pl-1 font-outfit">
-          <Avatar
-            fallback={displayName.slice(0, 2)?.toUpperCase() || 'MR'}
-            className="h-9.5 w-9.5 bg-[#0092b3] text-white text-xs font-extrabold shadow-xs"
-          />
-          <div className="hidden md:block text-left">
-            <div className="flex items-center gap-2">
-              <p className="text-xs font-black text-slate-900 leading-tight">
-                {displayName}
-              </p>
-              {(profileData?.superiorCode || 'MAYTRIA02') && (
-                <span className="text-[10px] font-extrabold text-[#0092b3] bg-[#0092b3]/10 border border-[#0092b3]/30 px-2 py-0.5 rounded-full tracking-wide">
-                  Code: {profileData?.superiorCode || 'MAYTRIA02'}
-                </span>
-              )}
-            </div>
-            <p className="text-[10px] font-bold text-slate-500 tracking-wide mt-0.5">
-              Designation: <span className="text-[#0092b3] font-extrabold">{profileData?.designation || currentUser?.role || 'CP_Head'}</span>
+        {/* User Profile Pill Widget matching requested design */}
+        <div className="flex items-center rounded-2xl border border-slate-200 bg-white hover:bg-slate-50/80 px-3.5 py-1.5 shadow-2xs transition-all cursor-pointer font-outfit">
+          {/* User Name, Code & Designation */}
+          <div className="text-left leading-tight">
+            <p className="text-xs font-black text-slate-800 tracking-tight uppercase">
+              {displayName}
             </p>
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 mt-0.5">
+              <span className="font-mono text-slate-600 font-semibold">{profileData?.superiorCode || localStorage.getItem('maytri_profile_code') || 'IP451201'}</span>
+              <span className="text-slate-300">•</span>
+              <span className="text-[#0092b3] font-extrabold">{profileData?.designation || localStorage.getItem('maytri_profile_designation') || currentUser?.role || 'CP_Head'}</span>
+            </div>
           </div>
-
-          <button
-            onClick={onLogout}
-            className="p-2 text-slate-400 hover:text-red-600 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer"
-            title="Log out"
-          >
-            <LogOut className="h-4 w-4" />
-          </button>
         </div>
+
+        <button
+          onClick={onLogout}
+          className="h-8.5 px-3 text-xs font-bold text-white bg-red-600 hover:bg-red-700 active:bg-red-800 rounded-xl shadow-xs shadow-red-600/20 transition-all cursor-pointer flex items-center gap-1.5"
+          title="Sign Out"
+        >
+          <LogOut className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Sign Out</span>
+        </button>
       </div>
     </header>
   )

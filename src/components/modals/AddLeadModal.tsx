@@ -13,7 +13,6 @@ import {
   Building,
   Phone,
   Mail,
-  MapPin,
   FileText,
 } from 'lucide-react'
 import { ApiService } from '@/services/apiService'
@@ -193,59 +192,42 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({
             </div>
           </div>
 
-          {/* City & Project Selection */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                <MapPin className="h-3.5 w-3.5 text-[#0092b3]" />
-                <span>City</span>
-                <span className="text-red-500 font-bold">*</span>
-              </label>
-              <Input
-                placeholder="e.g. Hyderabad"
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-                className="h-10 text-xs font-bold rounded-xl border-slate-300 focus-visible:border-[#0092b3]"
-                required
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                <Building className="h-3.5 w-3.5 text-[#0092b3]" />
-                <span>Project</span>
-                <span className="text-red-500 font-bold">*</span>
-              </label>
-              <select
-                value={projectId}
-                onChange={(e) => setProjectId(Number(e.target.value))}
-                className="w-full h-10 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-900 focus:outline-none focus:border-[#0092b3] focus:ring-1 focus:ring-[#0092b3] shadow-2xs cursor-pointer"
-              >
-                {projectList.length === 0 ? (
-                  <option value={1}>Project 1</option>
-                ) : (
-                  projectList.map((p) => {
-                    const pid = Number(p.id?.replace(/\D/g, '')) || Number(p.rawId) || 1
-                    return (
-                      <option key={p.id} value={pid}>
-                        {p.name}
-                      </option>
-                    )
-                  })
-                )}
-              </select>
-            </div>
+          {/* Project Selection */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+              <Building className="h-3.5 w-3.5 text-[#0092b3]" />
+              <span>Project</span>
+              <span className="text-red-500 font-bold">*</span>
+            </label>
+            <select
+              value={projectId}
+              onChange={(e) => setProjectId(Number(e.target.value))}
+              className="w-full h-10 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-900 focus:outline-none focus:border-[#0092b3] focus:ring-1 focus:ring-[#0092b3] shadow-2xs cursor-pointer"
+            >
+              {projectList.length === 0 ? (
+                <option value={1}>Project 1</option>
+              ) : (
+                projectList.map((p) => {
+                  const pid = Number(p.id?.replace(/\D/g, '')) || Number(p.rawId) || 1
+                  return (
+                    <option key={p.id} value={pid}>
+                      {p.name}
+                    </option>
+                  )
+                })
+              )}
+            </select>
           </div>
 
-          {/* Requirement */}
+          {/* Customer Feedback */}
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
               <FileText className="h-3.5 w-3.5 text-[#0092b3]" />
-              <span>Customer Requirement / Notes</span>
+              <span>Customer Feedback</span>
             </label>
             <textarea
               rows={3}
-              placeholder="e.g. Looking for 3 BHK high floor apartment with 2 car parking spaces"
+              placeholder="e.g. Interested in 3 BHK, requested floor plan and pricing details..."
               value={requirement}
               onChange={(e) => setRequirement(e.target.value)}
               className="w-full rounded-xl border border-slate-300 bg-white p-3 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0092b3] focus:ring-1 focus:ring-[#0092b3] shadow-2xs"

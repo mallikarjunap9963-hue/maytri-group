@@ -112,11 +112,6 @@ export function App() {
     setAppView(targetView)
     setActiveTab('overview')
     setRefreshKey((k) => k + 1)
-    if (targetView === 'kyc') {
-      showToast(`Welcome ${user.name}! Please complete your KYC application.`)
-    } else {
-      showToast(`Welcome back, ${user.name}! Live backend connected.`)
-    }
   }
 
   const handleLogout = () => {

@@ -1,4 +1,5 @@
 import React from 'react'
+import logoPng from '@/assets/logo.png'
 
 export const MiniLoader: React.FC = () => {
   return (
@@ -14,7 +15,7 @@ export const MiniLoader: React.FC = () => {
         {/* Centered Circular Logo Container with Zoomed In Logo */}
         <div className="absolute inset-2 rounded-full bg-white flex items-center justify-center p-1.5 shadow-sm border border-slate-100 overflow-hidden">
           <img
-            src="/maytri-logo.png"
+            src={logoPng}
             onError={(e) => {
               ;(e.target as HTMLImageElement).src = '/maytri-logo.svg'
             }}

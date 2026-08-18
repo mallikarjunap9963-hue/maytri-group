@@ -111,7 +111,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <span className="flex items-center gap-1.5 text-slate-900">
             <PhoneCall className="h-3.5 w-3.5 text-[#2a94b5]" /> Sales Desk
           </span>
-          <span className="font-extrabold text-slate-900">+91 40 6800 9999</span>
+          <span className="font-extrabold text-slate-900">040-24200456</span>
         </div>
         <p className="text-[10px] text-slate-700 font-semibold text-center">
           Maytri Group v3.2

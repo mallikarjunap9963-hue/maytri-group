@@ -1,4 +1,5 @@
 import React from 'react'
+import logoPng from '@/assets/logo.png'
 
 interface MaytriLogoProps {
   className?: string
@@ -28,7 +29,7 @@ export const MaytriLogo: React.FC<MaytriLogoProps> = ({
     return (
       <div className={`flex flex-col items-center justify-center text-center ${className}`}>
         <img
-          src="/maytri-logo.png"
+          src={logoPng}
           onError={(e) => {
             ;(e.target as HTMLImageElement).src = '/maytri-logo.svg'
           }}
@@ -42,7 +43,7 @@ export const MaytriLogo: React.FC<MaytriLogoProps> = ({
   return (
     <div className={`flex items-center gap-3 ${className}`}>
       <img
-        src="/maytri-logo.png"
+        src={logoPng}
         onError={(e) => {
           ;(e.target as HTMLImageElement).src = '/maytri-logo.svg'
         }}

@@ -3,6 +3,10 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
 import { MaytriLogo } from '@/components/common/MaytriLogo'
+import heroSectionImg from '@/assets/herosection.webp'
+import hero3Img from '@/assets/hero3.jpg'
+import hero1Img from '@/assets/hero 1.webp'
+import hero2Img from '@/assets/hero2.webp'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card } from '@/components/ui/card'
@@ -13,7 +17,6 @@ import {
   Eye,
   EyeOff,
   ArrowRight,
-  Sparkles,
   Check,
   AlertCircle,
   CheckCircle2,
@@ -104,9 +107,10 @@ const registerSchema = z.object({
 export type RegisterFormValues = z.infer<typeof registerSchema>
 
 const HERO_BACKGROUND_IMAGES = [
-  'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=2560&q=100',
-  '/hero-bg.jpg',
-  '/images/hero2.jpg',
+  heroSectionImg,
+  hero3Img,
+  hero1Img,
+  hero2Img,
 ]
 
 interface AuthPageProps {
@@ -203,8 +207,19 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
     },
   })
 
+  const [lastSentMobile, setLastSentMobile] = useState('')
   const rawMobile = watchRegister('mobile') || ''
   const cleanMobile = rawMobile.replace(/[^0-9]/g, '').slice(-10)
+
+  // Reset OTP state if mobile number changes
+  useEffect(() => {
+    if (lastSentMobile && cleanMobile !== lastSentMobile) {
+      setOtpSent(false)
+      setOtpVerified(false)
+      setOtpDigits(['', '', '', '', '', ''])
+      setAuthError(null)
+    }
+  }, [cleanMobile, lastSentMobile])
 
   // Handle Send OTP
   const handleSendOtp = async (e?: React.MouseEvent) => {
@@ -223,20 +238,29 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
     try {
       const res = await ApiService.sendOtp(cleanMobile)
       if (res.ok) {
+        setLastSentMobile(cleanMobile)
         setOtpSent(true)
         setCountdown(60)
         setCanResend(false)
         setOtpDigits(['', '', '', '', '', ''])
-        const successMsg = res.data?.message || 'OTP sent successfully to your mobile!'
+        const successMsg = 'The OTP has been sent successfully to your mobile number.'
         setAuthSuccess(successMsg)
-        toast.info('OTP Sent', `A 6-digit verification code was sent to +91 ${cleanMobile}`)
+        toast.success(
+          'OTP Sent Successfully',
+          `A 6-digit verification code has been sent to +91 ${cleanMobile}.`
+        )
         setTimeout(() => {
           otpInputRefs.current[0]?.focus()
         }, 150)
       } else {
-        const errorMsg = extractCleanBackendError(res.data, 'Failed to send OTP. Please check mobile number.')
-        setAuthError(errorMsg)
-        toast.error('Failed to Send OTP', errorMsg)
+        const errorPayload = res.data || (res.message ? { message: res.message } : null)
+        const errorMsg = extractCleanBackendError(errorPayload, res.message || 'Unable to send OTP. Please check your mobile number.')
+        const isAlreadyRegistered = errorMsg.toLowerCase().includes('already registered')
+        const displayMsg = isAlreadyRegistered
+          ? 'This mobile number is already registered. Please switch to the Login tab.'
+          : errorMsg
+        setAuthError(displayMsg)
+        toast.error(isAlreadyRegistered ? 'Already Registered' : 'Unable to Send OTP', displayMsg)
 
         // If backend rate limit active ("Please wait X seconds..."), reveal boxes and sync timer
         const match = errorMsg.match(/wait\s+(\d+)\s+seconds/i)
@@ -250,9 +274,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
         }
       }
     } catch (err: any) {
-      const errText = err?.message || 'Error connecting to OTP service'
+      const errText = err?.message || 'Unable to connect to OTP service. Please try again.'
       setAuthError(errText)
-      toast.error('Connection Error', errText)
+      toast.error('Connection Notice', errText)
     } finally {
       setOtpLoading(false)
     }
@@ -266,8 +290,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
     }
     if (!canResend || otpLoading) return
     if (!cleanMobile || cleanMobile.length < 10) {
-      setAuthError('Enter a valid 10-digit Indian mobile number.')
-      toast.warning('Invalid Mobile', 'Enter a valid 10-digit Indian mobile number.')
+      setAuthError('Please enter a valid 10-digit Indian mobile number.')
+      toast.warning('Invalid Mobile Number', 'Please enter a valid 10-digit Indian mobile number.')
       return
     }
     setAuthError(null)
@@ -280,16 +304,20 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
         setCountdown(60)
         setCanResend(false)
         setOtpDigits(['', '', '', '', '', ''])
-        const msg = res.data?.message || 'OTP resent successfully to your mobile!'
+        const msg = 'The OTP has been resent successfully to your mobile number.'
         setAuthSuccess(msg)
-        toast.info('OTP Resent', msg)
+        toast.success(
+          'OTP Resent Successfully',
+          `A new 6-digit verification code has been successfully resent to +91 ${cleanMobile}.`
+        )
         setTimeout(() => {
           otpInputRefs.current[0]?.focus()
         }, 150)
       } else {
-        const errorMsg = extractCleanBackendError(res.data, 'Failed to resend OTP.')
+        const errorPayload = res.data || (res.message ? { message: res.message } : null)
+        const errorMsg = extractCleanBackendError(errorPayload, res.message || 'Unable to resend OTP. Please try again in a moment.')
         setAuthError(errorMsg)
-        toast.error('Resend Failed', errorMsg)
+        toast.error('Resend Notice', errorMsg)
 
         // If backend says "Please wait X seconds", sync the countdown timer
         const match = errorMsg.match(/wait\s+(\d+)\s+seconds/i)
@@ -302,9 +330,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
         }
       }
     } catch (err: any) {
-      const errText = err?.message || 'Error connecting to OTP service'
+      const errText = err?.message || 'Unable to connect to OTP service. Please try again.'
       setAuthError(errText)
-      toast.error('Connection Error', errText)
+      toast.error('Connection Notice', errText)
     } finally {
       setOtpLoading(false)
     }
@@ -386,7 +414,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
         setAuthSuccess('Verified successfully.')
         toast.success('Mobile Verified Successfully!', 'You can now complete your registration.')
       } else {
-        const errorMsg = extractCleanBackendError(res.data, 'Invalid or expired OTP. Please try again.')
+        const errorPayload = res.data || (res.message ? { message: res.message } : null)
+        const errorMsg = extractCleanBackendError(errorPayload, res.message || 'Invalid or expired OTP. Please try again.')
         setAuthError(errorMsg)
         toast.error('Invalid OTP', errorMsg)
       }
@@ -514,8 +543,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
 
       if (res.ok) {
         setIsLoading(false)
-        setAuthSuccess('Account created successfully! Redirecting to KYC Verification...')
-        toast.success('Registration Successful!', 'Welcome to Maytri Group! Redirecting to KYC onboarding...')
+        toast.success('Registration Successful!', 'Welcome to Maytri Group!')
 
         const userObj = res.data?.user || res.data?.data?.user
         const fullName = userObj
@@ -531,7 +559,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
             },
             'kyc'
           )
-        }, 1000)
+        }, 200)
       } else {
         // Show ONLY the exact error message from the backend
         const errorMsg = extractCleanBackendError(res.data, 'Registration failed. Please check your inputs.')
@@ -648,14 +676,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
         {/* HERO LEFT BRAND SHOWCASE */}
         <div className="flex-1 text-white space-y-5 max-w-xl hidden lg:block my-auto">
           <div className="space-y-3.5">
-            <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#0092b3]/85 text-white border border-sky-300/40 text-xs font-bold backdrop-blur-md shadow-lg tracking-wide">
-              <Sparkles className="h-3.5 w-3.5 text-amber-300" /> Maytri Group Real Estate
-            </span>
             <h1 className="text-3xl lg:text-4xl xl:text-5xl font-black text-white tracking-tight leading-[1.12] drop-shadow-xl font-outfit">
               Architecting Premium Living Spaces in Hyderabad
             </h1>
             <p className="text-xs sm:text-sm text-slate-100 font-medium leading-relaxed max-w-lg drop-shadow-md tracking-wide">
-              Multi-project lead pipeline management, unit inventory matrix, site visit dispatch, and customer milestone billing.
+              Discover iconic residential developments, reserve prime unit layouts, and streamline client journeys with our unified partner ecosystem.
             </p>
           </div>
         </div>
@@ -1044,19 +1069,19 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
         <div>© 2026 Maytri Group. All rights reserved.</div>
         <div className="flex items-center gap-4">
           <a
-            href="mailto:support@maytrigroup.in"
+            href="mailto:sales@maytrigroup.in"
             className="flex items-center gap-1.5 text-slate-300 hover:text-white transition-colors"
           >
             <Mail className="h-3.5 w-3.5 text-[#0092b3]" />
-            <span>support@maytrigroup.in</span>
+            <span>Email Us: sales@maytrigroup.in</span>
           </a>
           <span className="text-white/30 hidden sm:inline">•</span>
           <a
-            href="tel:+914068009999"
+            href="tel:040-24200456"
             className="flex items-center gap-1.5 text-white font-extrabold hover:text-sky-300 transition-colors"
           >
             <Phone className="h-3.5 w-3.5 text-[#0092b3]" />
-            <span>+91 40 6800 9999</span>
+            <span>040-24200456</span>
           </a>
         </div>
       </footer>
